@@ -5,12 +5,15 @@ namespace Pharmaco\Services;
 /**
  * Analyses cliniques DESCRIPTIVES (surveillance) — jamais diagnostiques.
  * Règles : dénominateur = dossiers avec description clinique exploitable ; « non mentionné » n'est jamais « absent » ;
- * % toujours accompagnés de n / dénominateur et d'un IC95 % de Wilson ; cellules 0 < n < 5 supprimées ;
+ * % toujours accompagnés de n / dénominateur et d'un IC95 % de Wilson ; valeurs réelles affichées (sans masquage des petits effectifs) ;
  * signes intimes (génital/anal) réservés à $canIntimate et jamais cartographiés ; aucune donnée individuelle en sortie.
  */
 final class SymptomAnalytics
 {
+    /** Seuil de sélection des listes (paires, profils) : évite le bruit des combinaisons très rares. */
     public const MIN_CELL = 5;
+    /** Seuil d'affichage des cellules : 1 = valeurs réelles affichées (seul un dénominateur nul est remplacé par « — »). */
+    public const DISPLAY_MIN = 1;
     public const MAX_DELAY = 120;
     private SymptomParser $parser; private array $byId = []; private array $rows = [];
 
@@ -38,9 +41,9 @@ final class SymptomAnalytics
         $n = count($sorted); $h = ($n - 1) * $p; $lo = (int) floor($h); $hi = min($n - 1, $lo + 1);
         return $sorted[$lo] + ($h - $lo) * ($sorted[$hi] - $sorted[$lo]);
     }
-    /** Cellule : k sur n, % + IC95 ; 0 < k < 5 ou n < 5 → supprimée (sup=true), valeurs masquées. */
+    /** Cellule : k sur n, % + IC95 ; n = 0 → « — » (sup=true) ; sinon valeurs réelles (seuil DISPLAY_MIN). */
     public static function cell(int $k, int $n): array {
-        if ($n < self::MIN_CELL || ($k > 0 && $k < self::MIN_CELL)) { return ['k' => null, 'n' => $n < self::MIN_CELL ? null : $n, 'pct' => null, 'lo' => null, 'hi' => null, 'sup' => true]; }
+        if ($n < self::DISPLAY_MIN || ($k > 0 && $k < self::DISPLAY_MIN)) { return ['k' => null, 'n' => $n < self::DISPLAY_MIN ? null : $n, 'pct' => null, 'lo' => null, 'hi' => null, 'sup' => true]; }
         $w = self::wilson($k, $n);
         return ['k' => $k, 'n' => $n, 'pct' => round($k / $n * 100, 1), 'lo' => $w[0], 'hi' => $w[1], 'sup' => false];
     }
@@ -139,7 +142,7 @@ final class SymptomAnalytics
         sort($v); $n = count($v);
         $res = ['n_valid' => $n, 'n_missing' => $miss, 'n_negative' => $neg, 'n_over' => $big, 'max_allowed' => self::MAX_DELAY,
                 'median' => null, 'p25' => null, 'p75' => null, 'min' => null, 'max' => null, 'bins' => []];
-        if ($n >= self::MIN_CELL) {
+        if ($n >= self::DISPLAY_MIN) {
             $res = array_merge($res, ['median' => round(self::pct($v, .5), 1), 'p25' => round(self::pct($v, .25), 1), 'p75' => round(self::pct($v, .75), 1), 'min' => $v[0], 'max' => $v[$n - 1]]);
             foreach ([['0-2 j', 0, 2], ['3-6 j', 3, 6], ['7-13 j', 7, 13], ['14-20 j', 14, 20], ['21+ j', 21, PHP_INT_MAX]] as [$lab, $lo, $hi]) {
                 $k = count(array_filter($v, fn($x) => $x >= $lo && $x <= $hi)); $res['bins'][] = ['label' => $lab, 'cell' => self::cell($k, $n)];
@@ -152,7 +155,7 @@ final class SymptomAnalytics
         $weeks = [];
         foreach ($all as $r) { if ($r['c']['onset']) { $d = new \DateTimeImmutable($r['c']['onset']); $w = $d->format('o-\WW'); $weeks[$w] = ($weeks[$w] ?? 0) + 1; } }
         ksort($weeks); $curve = [];
-        foreach ($weeks as $w => $k) { $curve[] = ['week' => $w, 'k' => $k >= self::MIN_CELL ? $k : null, 'sup' => $k < self::MIN_CELL]; }
+        foreach ($weeks as $w => $k) { $curve[] = ['week' => $w, 'k' => $k, 'sup' => false]; }
         return [
             'onset_notif' => $this->delay($all, fn($c) => $this->days($c['onset'], $c['date'])),
             'onset_rash' => $this->delay($all, fn($c) => $this->days($c['onset'], $c['rash_date'])),
@@ -234,8 +237,8 @@ final class SymptomAnalytics
         $cm(['# DVSSER — Symptômes & profil clinique — section : ' . $section]);
         $cm(['# Généré le ' . date('Y-m-d H:i') . ' par ' . $user]);
         $cm(['# Filtres : ' . (json_encode($filters, JSON_UNESCAPED_UNICODE) ?: '{}')]);
-        $cm(['# AVERTISSEMENT : analyse descriptive de surveillance, non diagnostique. Fréquences = mentions dans le texte libre (borne basse). Cellules 0<n<' . self::MIN_CELL . ' supprimées (« < ' . self::MIN_CELL . ' »). Aucune donnée nominative.']);
-        $c = fn(array $x) => $x['sup'] ? '<' . self::MIN_CELL : (string) $x['k'];
+        $cm(['# AVERTISSEMENT : analyse descriptive de surveillance, non diagnostique. Fréquences = mentions dans le texte libre (borne basse). Valeurs réelles affichées. Aucune donnée nominative.']);
+        $c = fn(array $x) => $x['sup'] ? '' : (string) $x['k'];
         $p = fn(array $x) => $x['sup'] ? '' : str_replace('.', ',', (string) $x['pct']);
         $ci = fn(array $x) => $x['sup'] ? '' : str_replace('.', ',', $x['lo'] . ' – ' . $x['hi']);
         switch ($section) {
@@ -250,7 +253,7 @@ final class SymptomAnalytics
             case 'chrono':
                 $w(['Délai', 'n valides', 'Manquants', 'Négatifs exclus', '> ' . self::MAX_DELAY . ' j exclus', 'Médiane', 'Q1', 'Q3', 'Min', 'Max']);
                 foreach (['onset_notif' => 'Début signes → notification', 'onset_rash' => 'Début signes → éruption', 'onset_sample' => 'Début signes → prélèvement', 'notif_diag' => 'Notification → diagnostic'] as $k => $lab) {
-                    $d = $res['chrono'][$k]; $w([$lab, $d['n_valid'], $d['n_missing'], $d['n_negative'], $d['n_over'], $d['median'] ?? '<' . self::MIN_CELL, $d['p25'] ?? '', $d['p75'] ?? '', $d['min'] ?? '', $d['max'] ?? '']);
+                    $d = $res['chrono'][$k]; $w([$lab, $d['n_valid'], $d['n_missing'], $d['n_negative'], $d['n_over'], $d['median'] ?? '', $d['p25'] ?? '', $d['p75'] ?? '', $d['min'] ?? '', $d['max'] ?? '']);
                 }
                 break;
             case 'lesions':
@@ -264,7 +267,7 @@ final class SymptomAnalytics
                 break;
             case 'map':
                 $w(['District', 'Signe : ' . $res['map']['label'], 'n', 'Dénominateur', '%']);
-                foreach ($res['map']['districts'] as $d) { $w([$d['name'], $res['map']['label'], $d['sup'] ? '<' . self::MIN_CELL : $d['k'], $d['n'] ?? '', $d['sup'] ? '' : str_replace('.', ',', (string) $d['pct'])]); }
+                foreach ($res['map']['districts'] as $d) { $w([$d['name'], $res['map']['label'], $d['k'] ?? '', $d['n'] ?? '', $d['sup'] ? '' : str_replace('.', ',', (string) $d['pct'])]); }
                 break;
             case 'quality':
                 $w(['Contrôle', 'n', 'Dossiers', '%']);

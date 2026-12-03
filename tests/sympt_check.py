@@ -40,7 +40,7 @@ exp = {"Fièvre": lambda r: "fievre" in r["txt"] and "afebrile" not in r["txt"],
        "Éruption cutanée": lambda r: has(r, "eruption", "pustul", "papul", "vesicul", "bouton"), "Prurit": lambda r: "prurit" in r["txt"] and "pas de prurit" not in r["txt"], "Mal de gorge / pharyngite": lambda r: "gorge" in r["txt"]}
 for lab, fn in exp.items():
     k = sum(1 for r in desc if fn(r)); c = F[lab]["cell"]
-    if 0 < k < 5 or len(desc) < 5: chk(lab + " supprimée", c["sup"], True)
+    if len(desc) < 1: chk(lab + " supprimée", c["sup"], True)
     else:
         chk(lab + " k", c["k"], k); chk(lab + " pct", c["pct"], round(k/len(desc)*100, 1)); chk(lab + " IC", [c["lo"], c["hi"]], list(wilson(k, len(desc))))
 chk("prurit négation explicite", F["Prurit"]["explicit_absent"], sum(1 for r in desc if "pas de prurit" in r["txt"]))
@@ -59,10 +59,10 @@ for key, a, b in [("onset_notif", "onset", "d"), ("onset_rash", "onset", "rash")
         elif x > 120: big += 1
         else: v.append(x)
     d = php["chrono"][key]; chk(key + " n", d["n_valid"], len(v)); chk(key + " neg", d["n_negative"], neg); chk(key + " >120", d["n_over"], big)
-    if len(v) >= 5: chk(key + " médiane", d["median"], r1(q7(v, .5))); chk(key + " Q1", d["p25"], r1(q7(v, .25))); chk(key + " Q3", d["p75"], r1(q7(v, .75)))
+    if len(v) >= 1: chk(key + " médiane", d["median"], r1(q7(v, .5))); chk(key + " Q1", d["p25"], r1(q7(v, .25))); chk(key + " Q3", d["p75"], r1(q7(v, .75)))
 # gravité
 hk = sum(1 for r in rows if r["hosp"]); c = php["severity"]["overall"][0]["cell"]
-if 0 < hk < 5: chk("hosp supprimée", c["sup"], True)
+if len(rows) < 1: chk("hosp supprimée", c["sup"], True)
 else: chk("hosp k", c["k"], hk); chk("hosp n", c["n"], len(rows))
 # aucune donnée nominative / texte libre en sortie
 blob = json.dumps(php, ensure_ascii=False)
