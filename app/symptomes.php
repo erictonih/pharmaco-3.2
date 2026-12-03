@@ -1,0 +1,179 @@
+<?php
+require __DIR__ . '/../src/bootstrap.php';
+use Pharmaco\Auth\Auth;
+use Pharmaco\Services\{ServiceFactory, MpoxDataset, SymptomAnalytics};
+Auth::requireLogin();
+
+$ctx = ServiceFactory::context([]);
+$canIntimate = Auth::can('Super Admin', 'Analyste');     // signes génitaux / anaux : réservés à ces rôles
+$g = static fn(string $k): string => isset($_GET[$k]) && is_string($_GET[$k]) ? trim($_GET[$k]) : '';
+$f = []; $res = null; $ds = null; $districts = []; $flt = [];
+if ($ctx['full']) {
+    $full = $ctx['full'];
+    foreach (['from', 'to'] as $k) { if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $g($k))) { $f[$k] = $g($k); } }
+    if ($g('region') !== '' && in_array($g('region'), $ctx['regions'], true)) { $f['region'] = $g('region'); }
+    $inRegion = $full->filter(array_intersect_key($f, ['region' => 1]));
+    $districts = $inRegion->distinct('district');
+    if ($g('district') !== '' && in_array($g('district'), $districts, true)) { $f['district'] = $g('district'); }
+    if (in_array($g('status'), ['confirmed', 'probable', 'suspect', 'negative'], true)) { $f['status'] = $g('status'); }
+    if (in_array($g('age_group'), MpoxDataset::AGE_GROUPS, true)) { $f['age_group'] = $g('age_group'); }
+    if (in_array($g('sex'), ['M', 'F'], true)) { $f['sex'] = $g('sex'); }
+    $ds = $f ? $full->filter($f) : $full;
+    $svc = new SymptomAnalytics($ds, $canIntimate);
+    $res = $svc->build($g('map') ?: 'eruption');
+    $statusLab = ['confirmed' => 'Confirmé', 'probable' => 'Probable', 'suspect' => 'Suspect', 'negative' => 'Négatif'];
+    $flt = array_filter([
+        'Période (date de notification)' => ($f['from'] ?? '…') . ' → ' . ($f['to'] ?? '…'), 'Région' => $f['region'] ?? null, 'District' => $f['district'] ?? null,
+        'Statut' => isset($f['status']) ? $statusLab[$f['status']] : null, 'Tranche d\'âge' => $f['age_group'] ?? null, 'Sexe' => isset($f['sex']) ? ($f['sex'] === 'M' ? 'Hommes' : 'Femmes') : null,
+    ], fn($v) => $v !== null);
+}
+
+// ── Export CSV (agrégats uniquement) et journalisation des exports (CSV / PDF) ──
+$exp = $g('export');
+if ($res && ($exp === 'csv' || $exp === 'pdflog')) {
+    $section = preg_replace('/[^a-z]/', '', $g('section'));
+    error_log('[pharmaco][export] ' . json_encode(['module' => 'symptomes', 'format' => $exp === 'csv' ? 'csv' : 'pdf', 'section' => $section, 'user' => Auth::user(), 'role' => Auth::role(), 'filters' => $f, 'intimate' => $canIntimate, 'at' => date('c')], JSON_UNESCAPED_UNICODE));
+    if ($exp === 'pdflog') { http_response_code(204); exit; }
+    $csv = SymptomAnalytics::csv($res, $section, $flt, (string) Auth::user());
+    if ($csv === '') { http_response_code(400); exit('Section inconnue'); }
+    header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="symptomes_' . $section . '_' . date('Ymd') . '.csv"'); header('X-Content-Type-Options: nosniff');
+    echo $csv; exit;
+}
+
+$page_title = 'Symptômes & profil clinique'; $active_page = 'symptomes';
+include __DIR__ . '/_layout.php';
+
+/** « k / n (x % [IC95 % a–b]) » ou « < 5 » pour une cellule supprimée. */
+function sy_cell(array $c): string {
+    if ($c['sup']) { return '<span class="sy-sup" title="Effectif inférieur à ' . SymptomAnalytics::MIN_CELL . ' : masqué (confidentialité)">&lt; ' . SymptomAnalytics::MIN_CELL . '</span>'; }
+    return '<b>' . fr($c['pct'], 1) . ' %</b> <span class="muted">(' . fr($c['k']) . '/' . fr($c['n']) . ' · IC95 % ' . fr($c['lo'], 1) . '–' . fr($c['hi'], 1) . ')</span>';
+}
+function sy_export(string $section, array $get): string {
+    return '<a class="dv-btn dv-btn-outline sy-noexp" href="symptomes.php?' . h(http_build_query(array_merge($get, ['export' => 'csv', 'section' => $section]))) . '"><i class="bi bi-filetype-csv"></i> CSV</a>';
+}
+$tabs = ['overview' => 'Vue d\'ensemble', 'frequency' => 'Fréquence', 'assoc' => 'Associations', 'chrono' => 'Chronologie & délais', 'lesions' => 'Lésions', 'severity' => 'Gravité & complications', 'map' => 'Carte', 'quality' => 'Qualité des données'];
+?>
+<style>
+  .sy-tabs{display:flex;gap:4px;flex-wrap:wrap;margin:14px 0}.sy-tabs button{border:1px solid var(--border,#d6dbe3);background:transparent;color:inherit;padding:7px 12px;border-radius:6px;cursor:pointer;font:inherit;font-size:.85rem}
+  .sy-tabs button[aria-selected=true]{background:var(--primary,#0f6cbd);color:#fff;border-color:transparent}
+  .sy-sec{display:none}.sy-sec.on,.sy-all .sy-sec{display:block}
+  .sy-warn{border-left:4px solid #b45309;padding:10px 14px;font-size:.84rem;margin-bottom:14px}
+  .sy-tbl{width:100%;border-collapse:collapse;font-size:.85rem}.sy-tbl th,.sy-tbl td{padding:6px 8px;border-bottom:1px solid var(--border,#e3e7ee);text-align:left;vertical-align:top}
+  .sy-sup{color:#b45309;font-weight:600}.sy-kpi{font-size:1.5rem;font-weight:700}.sy-head{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .sy-printhead{display:none}.sy-all .sy-printhead{display:block}.sy-all .sy-noexp{display:none}
+  #syMap{height:520px}
+</style>
+<?php if ($res): $self = $f + ($g('map') ? ['map' => $g('map')] : []); $m = $res['meta']; ?>
+<form class="dv-card filters" method="get" style="padding:14px">
+  <div><label for="from">Du</label><input class="dv-input" type="date" id="from" name="from" value="<?= h($f['from'] ?? '') ?>"></div>
+  <div><label for="to">Au</label><input class="dv-input" type="date" id="to" name="to" value="<?= h($f['to'] ?? '') ?>"></div>
+  <div><label for="region">Région</label><select class="dv-select" id="region" name="region"><option value="">Toutes</option>
+    <?php foreach ($ctx['regions'] as $r): ?><option <?= ($f['region'] ?? '') === $r ? 'selected' : '' ?>><?= h($r) ?></option><?php endforeach; ?></select></div>
+  <div><label for="district">District</label><select class="dv-select" id="district" name="district"><option value="">Tous</option>
+    <?php foreach ($districts as $d): ?><option <?= ($f['district'] ?? '') === $d ? 'selected' : '' ?>><?= h($d) ?></option><?php endforeach; ?></select></div>
+  <div><label for="status">Statut du cas</label><select class="dv-select" id="status" name="status"><option value="">Tous</option>
+    <?php foreach (['confirmed' => 'Confirmé', 'probable' => 'Probable', 'suspect' => 'Suspect', 'negative' => 'Négatif'] as $k => $l): ?><option value="<?= $k ?>" <?= ($f['status'] ?? '') === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
+  <div><label for="age_group">Tranche d'âge</label><select class="dv-select" id="age_group" name="age_group"><option value="">Toutes</option>
+    <?php foreach (MpoxDataset::AGE_GROUPS as $a): ?><option <?= ($f['age_group'] ?? '') === $a ? 'selected' : '' ?>><?= h($a) ?></option><?php endforeach; ?></select></div>
+  <div><label for="sex">Sexe</label><select class="dv-select" id="sex" name="sex"><option value="">Tous</option><option value="M" <?= ($f['sex'] ?? '') === 'M' ? 'selected' : '' ?>>Hommes</option><option value="F" <?= ($f['sex'] ?? '') === 'F' ? 'selected' : '' ?>>Femmes</option></select></div>
+  <button class="dv-btn dv-btn-primary">Filtrer</button><?php if ($f): ?><a class="dv-btn dv-btn-outline" href="symptomes.php">Réinitialiser</a><?php endif; ?>
+</form>
+
+<div class="sy-warn dv-card" role="note"><b>Analyse descriptive de surveillance — non diagnostique.</b> Les signes cliniques proviennent d'un <b>texte libre</b> : un signe « non mentionné » est <b>inconnu</b>, jamais « absent ». Les pourcentages sont donc des <b>bornes basses</b> (mentions / dossiers avec description clinique). Effectifs inférieurs à <?= SymptomAnalytics::MIN_CELL ?> masqués. Aucun score ni modèle prédictif n'est calculé.
+  <?php if (!$canIntimate): ?><br><i class="bi bi-lock"></i> Les signes de la sphère génitale / anale sont masqués pour votre rôle.<?php endif; ?></div>
+
+<div class="sy-head"><div class="muted"><?= fr($m['n_total']) ?> dossiers dans la sélection · <?= fr($m['n_desc']) ?> avec description clinique exploitable</div>
+  <div style="display:flex;gap:8px"><button type="button" class="dv-btn dv-btn-primary" id="syPdf"><i class="bi bi-file-earmark-pdf"></i> Exporter en PDF</button><span class="muted" id="syMsg" role="status"></span></div></div>
+
+<div id="syReport">
+<div class="sy-printhead"><h2>DVSSER — Symptômes &amp; profil clinique</h2>
+  <p class="muted">Filtres : <?= h(implode(' · ', array_map(fn($k, $v) => "$k : $v", array_keys($flt), $flt))) ?> — généré le <?= h(date('d/m/Y H:i')) ?> par <?= h((string) Auth::user()) ?><br>
+  Analyse descriptive de surveillance, non diagnostique. Fréquences = mentions dans le texte libre (borne basse). Cellules &lt; <?= SymptomAnalytics::MIN_CELL ?> masquées.</p></div>
+<div class="sy-tabs" role="tablist" id="syTabs"><?php $i = 0; foreach ($tabs as $k => $l): ?><button type="button" role="tab" data-t="<?= $k ?>" aria-selected="<?= $i++ === 0 ? 'true' : 'false' ?>"><?= h($l) ?></button><?php endforeach; ?></div>
+
+<section class="sy-sec on" id="sy-overview"><h3 class="dv-section-title">1. Vue d'ensemble</h3>
+  <?php $o = $res['overview']; ?>
+  <div class="grid g4">
+    <div class="dv-card"><div class="muted">Dossiers dans la sélection</div><div class="sy-kpi"><?= fr($o['n_total']) ?></div><div class="muted">dont <?= fr($o['n_confirmed']) ?> confirmés</div></div>
+    <div class="dv-card"><div class="muted">Avec description clinique</div><div class="sy-kpi"><?= $o['desc_cell']['sup'] ? '&lt; ' . SymptomAnalytics::MIN_CELL : fr($o['desc_cell']['pct'], 1) . ' %' ?></div><div class="muted"><?= fr($o['n_desc']) ?> / <?= fr($o['n_total']) ?> (dénominateur des analyses)</div></div>
+    <div class="dv-card"><div class="muted">Éruption mentionnée</div><div class="sy-kpi" style="font-size:1.1rem"><?= sy_cell($o['eruption']) ?></div></div>
+    <div class="dv-card"><div class="muted">Fièvre mentionnée</div><div class="sy-kpi" style="font-size:1.1rem"><?= sy_cell($o['fievre']) ?></div></div>
+  </div>
+  <div class="dv-card" style="margin-top:16px"><div class="dv-card-header">Signes les plus fréquemment mentionnés</div>
+    <table class="sy-tbl"><thead><tr><th>Signe</th><th>Fréquence (mentions / dossiers avec description)</th></tr></thead><tbody>
+    <?php foreach ($o['top'] as $t): ?><tr><td><?= h($t['label']) ?></td><td><?= sy_cell($t['cell']) ?></td></tr><?php endforeach; ?>
+    <?php if (!$o['top']): ?><tr><td colspan="2" class="muted">Données insuffisantes (effectifs &lt; <?= SymptomAnalytics::MIN_CELL ?>).</td></tr><?php endif; ?></tbody></table></div>
+</section>
+
+<section class="sy-sec" id="sy-frequency"><div class="sy-head"><h3 class="dv-section-title">2. Fréquence des signes cliniques</h3><?= sy_export('frequency', $self) ?></div>
+  <div class="dv-card"><div class="chart-box tall"><canvas id="cFreq"></canvas></div></div>
+  <div class="dv-card" style="margin-top:16px;overflow:auto"><table class="sy-tbl"><thead><tr><th>Signe</th><th>Fréquence</th><th>Négation explicite</th><th>Hommes</th><th>Femmes</th></tr></thead><tbody>
+  <?php foreach ($res['frequency'] as $r): ?><tr><td><?= h($r['label']) ?></td><td><?= sy_cell($r['cell']) ?></td><td class="num"><?= fr($r['explicit_absent']) ?></td><td><?= sy_cell($r['by_sex']['Hommes']) ?></td><td><?= sy_cell($r['by_sex']['Femmes']) ?></td></tr><?php endforeach; ?></tbody></table></div>
+  <div class="dv-card" style="margin-top:16px;overflow:auto"><div class="dv-card-header">Par tranche d'âge (% des dossiers avec description de la tranche)</div><table class="sy-tbl"><thead><tr><th>Signe</th><?php foreach (MpoxDataset::AGE_GROUPS as $a): ?><th><?= h($a) ?></th><?php endforeach; ?></tr></thead><tbody>
+  <?php foreach (array_slice($res['frequency'], 0, 10) as $r): ?><tr><td><?= h($r['label']) ?></td><?php foreach (MpoxDataset::AGE_GROUPS as $a): ?><td><?= sy_cell($r['by_age'][$a]) ?></td><?php endforeach; ?></tr><?php endforeach; ?></tbody></table></div>
+</section>
+
+<section class="sy-sec" id="sy-assoc"><div class="sy-head"><h3 class="dv-section-title">3. Associations de signes</h3><?= sy_export('assoc', $self) ?></div>
+  <p class="muted">Co-occurrence descriptive (aucune causalité). Indice de Jaccard = (A et B) / (A ou B).</p>
+  <div class="dv-card" style="overflow:auto"><table class="sy-tbl"><thead><tr><th>Signe A</th><th>Signe B</th><th>A et B (% des dossiers avec description)</th><th>Jaccard</th><th>B si A</th></tr></thead><tbody>
+  <?php foreach ($res['assoc']['pairs'] as $p): ?><tr><td><?= h($p['a']) ?></td><td><?= h($p['b']) ?></td><td><?= sy_cell($p['cell']) ?></td><td class="num"><?= fr($p['jaccard'], 2) ?></td><td><?= sy_cell($p['b_given_a']) ?></td></tr><?php endforeach; ?>
+  <?php if (!$res['assoc']['pairs']): ?><tr><td colspan="5" class="muted">Aucune paire avec au moins <?= SymptomAnalytics::MIN_CELL ?> dossiers.</td></tr><?php endif; ?></tbody></table></div>
+  <div class="dv-card" style="margin-top:16px"><div class="dv-card-header">Profils cliniques les plus fréquents <span class="muted">(combinaisons parmi : <?= h(implode(', ', $res['assoc']['profile_basis'])) ?>)</span></div>
+    <table class="sy-tbl"><tbody><?php foreach ($res['assoc']['profiles'] as $p): ?><tr><td><?= h(implode(' + ', $p['signs'])) ?></td><td><?= sy_cell($p['cell']) ?></td></tr><?php endforeach; ?>
+    <?php if (!$res['assoc']['profiles']): ?><tr><td class="muted">Aucun profil avec au moins <?= SymptomAnalytics::MIN_CELL ?> dossiers.</td></tr><?php endif; ?></tbody></table></div>
+</section>
+
+<section class="sy-sec" id="sy-chrono"><div class="sy-head"><h3 class="dv-section-title">4. Chronologie & délais</h3><?= sy_export('chrono', $self) ?></div>
+  <p class="muted"><?= h($res['chrono']['rule']) ?></p>
+  <div class="dv-card" style="overflow:auto"><table class="sy-tbl"><thead><tr><th>Délai (jours)</th><th>n valides</th><th>Manquants</th><th>Négatifs exclus</th><th>&gt; <?= SymptomAnalytics::MAX_DELAY ?> j exclus</th><th>Médiane [Q1–Q3]</th><th>Min–Max</th></tr></thead><tbody>
+  <?php foreach (['onset_notif' => 'Début des signes → notification', 'onset_rash' => 'Début des signes → éruption', 'onset_sample' => 'Début des signes → prélèvement', 'notif_diag' => 'Notification → diagnostic'] as $k => $l): $d = $res['chrono'][$k]; ?>
+    <tr><td><?= $l ?></td><td class="num"><?= fr($d['n_valid']) ?></td><td class="num"><?= fr($d['n_missing']) ?></td><td class="num"><?= fr($d['n_negative']) ?></td><td class="num"><?= fr($d['n_over']) ?></td>
+      <td><?= $d['median'] === null ? '<span class="sy-sup">&lt; ' . SymptomAnalytics::MIN_CELL . '</span>' : '<b>' . fr($d['median'], 1) . '</b> [' . fr($d['p25'], 1) . '–' . fr($d['p75'], 1) . ']' ?></td><td><?= $d['min'] === null ? '—' : fr($d['min']) . '–' . fr($d['max']) ?></td></tr><?php endforeach; ?></tbody></table></div>
+  <div class="grid g2" style="margin-top:16px"><div class="dv-card"><div class="dv-card-header">Distribution du délai début des signes → notification</div><div class="chart-box"><canvas id="cDelay"></canvas></div></div>
+    <div class="dv-card"><div class="dv-card-header">Courbe épidémique par semaine de début des signes</div><div class="chart-box"><canvas id="cOnset"></canvas></div></div></div>
+</section>
+
+<section class="sy-sec" id="sy-lesions"><div class="sy-head"><h3 class="dv-section-title">5. Lésions cutanéo-muqueuses</h3><?= sy_export('lesions', $self) ?></div>
+  <p class="muted"><?= h($res['lesions']['note']) ?></p>
+  <div class="grid g2"><div class="dv-card"><div class="dv-card-header">Localisation citée</div><table class="sy-tbl"><tbody>
+    <?php foreach ($res['lesions']['locations'] as $l): ?><tr><td><?= h($l['label']) ?><?= $l['intime'] ? ' <i class="bi bi-lock" title="Données restreintes"></i>' : '' ?></td><td><?= sy_cell($l['cell']) ?></td></tr><?php endforeach; ?>
+    <tr><td><b>≥ 1 localisation précisée</b></td><td><?= sy_cell($res['lesions']['with_location']) ?></td></tr><tr><td><b>≥ 2 localisations</b></td><td><?= sy_cell($res['lesions']['multi_site']) ?></td></tr></tbody></table></div>
+  <div class="dv-card"><div class="dv-card-header">Type de lésion cité</div><table class="sy-tbl"><tbody>
+    <?php foreach ($res['lesions']['types'] as $l): ?><tr><td><?= h($l['label']) ?></td><td><?= sy_cell($l['cell']) ?></td></tr><?php endforeach; ?></tbody></table></div></div>
+</section>
+
+<section class="sy-sec" id="sy-severity"><div class="sy-head"><h3 class="dv-section-title">6. Gravité & complications</h3><?= sy_export('severity', $self) ?></div>
+  <p class="muted"><?= h($res['severity']['note']) ?></p>
+  <div class="grid g2"><div class="dv-card"><div class="dv-card-header">Indicateurs de gravité (tous dossiers)</div><table class="sy-tbl"><tbody>
+    <?php foreach ($res['severity']['overall'] as $s): ?><tr><td><?= h($s['label']) ?></td><td><?= sy_cell($s['cell']) ?></td></tr><?php endforeach; ?></tbody></table></div>
+  <div class="dv-card"><div class="dv-card-header">Complications mentionnées</div><table class="sy-tbl"><tbody>
+    <?php foreach ($res['severity']['complications'] as $s): ?><tr><td><?= h($s['label']) ?></td><td><?= sy_cell($s['cell']) ?></td></tr><?php endforeach; ?></tbody></table></div></div>
+  <div class="dv-card" style="margin-top:16px;overflow:auto"><div class="dv-card-header">Selon le statut VIH et la tranche d'âge</div><table class="sy-tbl"><thead><tr><th>Indicateur</th><th>Strate</th><th>Proportion</th></tr></thead><tbody>
+    <?php foreach (array_merge($res['severity']['by_hiv'], $res['severity']['by_age']) as $s): ?><tr><td><?= h($s['indicator']) ?></td><td><?= h($s['stratum']) ?></td><td><?= sy_cell($s['cell']) ?></td></tr><?php endforeach; ?></tbody></table></div>
+</section>
+
+<section class="sy-sec" id="sy-map"><div class="sy-head"><h3 class="dv-section-title">7. Carte par district</h3><?= sy_export('map', $self) ?></div>
+  <form method="get" class="filters" style="display:flex;gap:8px;align-items:end;margin-bottom:10px"><?php foreach ($f as $k => $v): ?><input type="hidden" name="<?= h($k) ?>" value="<?= h($v) ?>"><?php endforeach; ?>
+    <div><label for="map">Signe cartographié</label><select class="dv-select" id="map" name="map" onchange="this.form.submit()"><?php foreach ($res['map_options'] as $o): ?><option value="<?= h($o['id']) ?>" <?= $res['map']['symptom'] === $o['id'] ? 'selected' : '' ?>><?= h($o['label']) ?></option><?php endforeach; ?></select></div></form>
+  <p class="muted">Agrégats par district uniquement (jamais de point individuel). Districts avec moins de <?= SymptomAnalytics::MIN_CELL ?> dossiers décrits ou &lt; <?= SymptomAnalytics::MIN_CELL ?> mentions : masqués (gris). Les signes génitaux / anaux ne sont jamais cartographiés.</p>
+  <div class="dv-card" style="padding:0;overflow:hidden"><div id="syMap"></div></div>
+</section>
+
+<section class="sy-sec" id="sy-quality"><div class="sy-head"><h3 class="dv-section-title">8. Qualité des données</h3><?= sy_export('quality', $self) ?></div>
+  <p class="muted"><?= h($res['quality']['note']) ?></p>
+  <div class="dv-card"><table class="sy-tbl"><thead><tr><th>Contrôle</th><th>Dossiers</th><th>%</th></tr></thead><tbody>
+  <?php foreach ($res['quality']['items'] as $q): ?><tr><td><?= h($q['label']) ?></td><td class="num"><?= fr($q['k']) ?> / <?= fr($q['n']) ?></td><td class="num"><?= fr($q['pct'], 1) ?> %</td></tr><?php endforeach; ?></tbody></table></div>
+  <p class="muted" style="margin-top:10px">Le dictionnaire de signes est modifiable dans <code>config/symptom_catalog.json</code> (mots-clés, négations). Les textes libres ne sont jamais affichés ni exportés.</p>
+</section>
+</div>
+
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/chart.umd.js"></script>
+<script src="vendor/html2canvas.min.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<?php $cartoKey = (string) env_get('CARTO_API_KEY', ''); $tileUrl = $cartoKey !== '' ? 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=' . rawurlencode($cartoKey) : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'; ?>
+<script>window.SYMP=<?= json_js($res) ?>;window.SYMP_TILES=<?= json_js($tileUrl) ?>;window.SYMP_LOG=<?= json_js('symptomes.php?' . http_build_query($self + ['export' => 'pdflog', 'section' => 'pdf'])) ?>;</script>
+<script src="js/symptomes.js"></script>
+<?php else: ?><div class="dv-alert dv-alert-error"><?= h($ctx['error'] ?? 'Données indisponibles.') ?></div><?php endif; ?>
+<?php include __DIR__ . '/_footer.php'; ?>

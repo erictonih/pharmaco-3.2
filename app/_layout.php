@@ -11,11 +11,12 @@ $nav = [
     'index'     => ['index.php',     'bi-speedometer2', 'Tableau de bord'],
     'situation' => ['situation.php', 'bi-bar-chart-line', 'Analyse épidémiologique'],
     'carte'     => ['carte.php',     'bi-map', 'Carte des districts'],
+    'symptomes' => ['symptomes.php', 'bi-clipboard2-pulse', 'Symptômes & profil clinique'],
     'rapport'   => ['rapport.php',   'bi-file-earmark-slides', 'Point de situation (PDF / PPT) ★'],
     'sitrep'    => ['sitrep.php',    'bi-file-earmark-word', 'SitRep hebdo (PDF / Word) ★'],
     'alertes'   => ['alertes.php',   'bi-exclamation-triangle', 'Alertes & qualité des données'],
 ];
-$zones = ['index' => 'home', 'situation' => 'std', 'carte' => 'std', 'alertes' => 'std', 'rapport' => 'premium', 'sitrep' => 'premium'];
+$zones = ['index' => 'home', 'situation' => 'std', 'carte' => 'std', 'alertes' => 'std', 'symptomes' => 'std', 'rapport' => 'premium', 'sitrep' => 'premium'];
 $nav = array_filter($nav, fn($k) => Auth::allows($zones[$k] ?? 'std'), ARRAY_FILTER_USE_KEY);
 if (Auth::can('VIP')) {
     if (!\Pharmaco\Billing\PaymentService::isActive((string) Auth::user())) { $nav = []; }          // sans abonnement : seul le paiement est accessible

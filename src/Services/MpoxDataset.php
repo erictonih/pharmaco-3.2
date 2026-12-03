@@ -28,6 +28,9 @@ final class MpoxDataset
         'labo' => 'Laboratoire (IPM ou LA2M)', 'clade' => 'Clade', 'genomique' => 'Charactères génomiques',
         // facultatives (rapport « point de situation »)
         'age_mois' => 'Age (mois)', 'ist' => 'IST Non VIH', 'remarques' => 'Remarques', 'commentaires' => 'Commentaires',
+        // facultatives (module « Symptômes & profil clinique » — texte libre, jamais exporté tel quel)
+        'sympt' => 'Symptomes( Déf de cas)', 'onset' => 'Date de début des signes', 'manif' => 'Principales manifestations cliniques',
+        'rash' => "Date d'apparition des éruptions", 'autres' => 'Autres manifestation( Autre que déf de cas)', 'prelev_date' => 'Date de prélèvement',
     ];
     public const AGE_GROUPS = ['<1 an', '1-4 ans', '5-14 ans', '15-49 ans', '50+ ans'];
 
@@ -55,7 +58,7 @@ final class MpoxDataset
         $d = new self(); $d->cases = array_values($cases); $d->meta = $meta + ['rows' => count($cases)]; return $d;
     }
 
-    /** @param array{from?:string,to?:string,region?:string,district?:string,status?:string} $f */
+    /** @param array{from?:string,to?:string,region?:string,district?:string,status?:string,age_group?:string,sex?:string} $f */
     public function filter(array $f): self {
         $out = array_filter($this->cases, static function (array $c) use ($f): bool {
             if (!empty($f['from']) && ($c['date'] === null || $c['date'] < $f['from'])) { return false; }
@@ -63,6 +66,8 @@ final class MpoxDataset
             if (!empty($f['region'])   && $c['region']   !== $f['region'])   { return false; }
             if (!empty($f['district']) && $c['district'] !== $f['district']) { return false; }
             if (!empty($f['status'])   && $c['status']   !== $f['status'])   { return false; }
+            if (!empty($f['age_group']) && $c['age_group'] !== $f['age_group']) { return false; }
+            if (!empty($f['sex'])      && $c['sex']      !== $f['sex'])      { return false; }
             return true;
         });
         return self::fromCases($out, $this->meta);
@@ -132,6 +137,9 @@ final class MpoxDataset
             'death_date' => $dead ? (self::parseDate($g('date_deces')) ?? $date) : null,
             'age_label' => self::ageLabel($age, $g('age_mois')),
             'comorbidity' => self::comorbidity($vih, $g('ist'), $g('remarques') . ' ' . $g('commentaires')),
+            // module clinique : texte libre brut (interne, jamais restitué) + dates
+            'clin' => [$g('sympt'), $g('manif'), $g('autres')],
+            'onset' => self::parseDate($g('onset')), 'rash_date' => self::parseDate($g('rash')), 'prelev_date' => self::parseDate($g('prelev_date')),
             // valeurs brutes pour le contrôle qualité
             'raw_classification' => $g('classification'), 'raw_evolution' => $g('evolution'), 'raw_se' => $g('se'),
             'raw_date' => $g('date_notif'),
