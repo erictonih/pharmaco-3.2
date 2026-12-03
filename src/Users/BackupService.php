@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Pharmaco\Users;
 
-use Pharmaco\Auth\Auth;
+use Pharmaco\Auth\AuthService;
 
 /**
  * Sauvegarde / restauration des données applicatives (comptes, abonnements, transactions MVola).
@@ -44,7 +44,7 @@ final class BackupService
         $users = []; $subs = []; $pays = [];
         foreach ($d['users'] as $u) {
             if (!is_array($u) || !is_string($u['username'] ?? null) || !preg_match('/^[A-Za-z0-9._-]{3,40}$/', $u['username'])
-                || !in_array($u['role'] ?? '', Auth::ROLES, true) || !is_string($u['hash'] ?? null) || !preg_match('/^\$(2y|2a|2b|argon2i|argon2id)\$/', $u['hash'])
+                || !in_array($u['role'] ?? '', AuthService::ROLES, true) || !is_string($u['hash'] ?? null) || !preg_match('/^\$(2y|2a|2b|argon2i|argon2id)\$/', $u['hash'])
                 || (($u['expires_at'] ?? null) !== null && !$dt($u['expires_at'])) || !$dt($u['created_at'] ?? null)) { $r['error'] = 'Fichier invalide : compte mal formé.'; return $r; }
             $users[] = $u;
         }
@@ -62,7 +62,7 @@ final class BackupService
         try {
             self::snapshot($st, $by . ' (avant restauration)');
             $have = []; foreach ($st->all() as $u) { $have[mb_strtolower($u['username'], 'UTF-8')] = true; }
-            foreach (array_keys(Auth::envUsers()) as $k) { $have[$k] = true; }          // comptes de secours (APP_USERS_JSON) : jamais dupliqués en base
+            foreach (array_keys(AuthService::envUsers()) as $k) { $have[$k] = true; }          // comptes de secours (APP_USERS_JSON) : jamais dupliqués en base
             foreach ($users as $u) {
                 if (isset($have[mb_strtolower($u['username'], 'UTF-8')])) { $r['skipped']++; continue; }
                 if (($u['expires_at'] ?? null) !== null && $u['expires_at'] <= gmdate('Y-m-d H:i:s')) { $r['skipped']++; continue; }      // compte limité déjà expiré

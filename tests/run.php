@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Tests des services : php tests/run.php   (aucune dépendance, aucune base, aucun réseau)
 require __DIR__ . '/../src/bootstrap.php';
 use Pharmaco\Sheets\FixtureSheetsSource;
-use Pharmaco\Services\{MpoxDataset, EpiAnalyticsService, OutbreakAlertService, DataQualityService};
+use Pharmaco\Services\{MpoxDataset, EpiOverviewService, EpiTimeSeriesService, EpiGeographyService, OutbreakAlertService, DataQualityService, SymptomAnalytics, SymptomReportExport, ServiceFactory, DatasetContext};
 
 $fails = 0; $n = 0;
 function t(string $name, $got, $want): void {
@@ -14,6 +14,16 @@ function t(string $name, $got, $want): void {
 $exp = json_decode((string) file_get_contents(__DIR__ . '/fixtures/expected.json'), true);
 $src = new FixtureSheetsSource(__DIR__ . '/fixtures/mpox_synthetic.json');
 $ds  = MpoxDataset::load($src);
+
+echo "Contexte typé (ServiceFactory)\n";
+putenv('SHEETS_FIXTURE=' . __DIR__ . '/fixtures/mpox_synthetic.json');
+putenv('APP_ENV=local');
+$ctx = ServiceFactory::context([]);
+t('ServiceFactory::context retourne un DatasetContext', get_class($ctx), 'Pharmaco\Services\DatasetContext');
+t('contexte de lecture OK (pas d’erreur)', $ctx->error, null);
+t('contexte sans filtre : ds = full (même période)', $ctx->ds->firstDate(), $ds->firstDate());
+t('contexte sans filtre : filtres vides', $ctx->filters, []);
+t('contexte : régions distinctes chargées', count($ctx->regions) > 0, true);
 
 echo "Normalisation\n";
 t('parseDate 1/1/2026', MpoxDataset::parseDate('1/1/2026'), '2026-01-01');
@@ -30,7 +40,7 @@ t('lignes lues (168 valides + 1 date illisible)', count($ds->cases), $exp['parse
 t('aucune donnée nominative dans les cas', array_key_exists('NOM PRENOMS', $ds->cases[0]) || str_contains(json_encode($ds->cases), 'FICTIF'), false);
 
 echo "Indicateurs\n";
-$ov = (new EpiAnalyticsService($ds))->overview();
+$ov = (new EpiOverviewService($ds))->overview();
 foreach (['confirmed', 'suspect', 'probable', 'negative'] as $s) { t("statut $s", $ov['status'][$s], $exp['status'][$s]); }
 t('statut unknown (ligne date illisible)', $ov['status']['unknown'], 1);
 t('décès (via « Décès oui/non »)', $ov['deaths'], $exp['deaths']);
@@ -42,11 +52,11 @@ t('cas 7 jours précédents', $ov['trend']['previous_7d'], $exp['prev7']);
 t('districts', $ov['districts'], $exp['districts']);
 
 echo "Séries & géographie\n";
-$ts = (new EpiAnalyticsService($ds))->timeSeries();
+$ts = (new EpiTimeSeriesService($ds))->timeSeries();
 t('somme hebdomadaire = cas datés', array_sum($ts['weeks']['total']), $exp['parsed_total']);
 t('cumul final = cas datés', end($ts['weeks']['cumulative']), $exp['parsed_total']);
 t('semaines sans trous', count($ts['weeks']['labels']) >= 20, true);
-$geo = (new EpiAnalyticsService($ds))->geography();
+$geo = (new EpiGeographyService($ds))->geography();
 t('carte : clé carte mahajangaurban (alias Mahajanga I)', isset($geo['map']['mahajangaurban']), true);
 
 echo "Alertes\n";
@@ -67,6 +77,12 @@ echo "Filtres\n";
 $f = $ds->filter(['district' => 'Mahajanga I']);
 t('filtre district', count(array_filter($f->cases, fn($c) => $c['district'] !== 'Mahajanga I')), 0);
 t('filtre période', count($ds->filter(['from' => '2026-03-25'])->cases) > 0, true);
+
+echo "Export CSV\n";
+$resS = (new SymptomAnalytics($ds))->build('eruption');
+t('export CSV : section inconnue = chaîne vide', SymptomReportExport::csv($resS, 'inconnue', [], 'eric'), '');
+t('export CSV : BOM UTF-8', str_starts_with(SymptomReportExport::csv($resS, 'frequency', [], 'eric'), "\xEF\xBB\xBF"), true);
+t('export CSV : en-tête section frequency', str_contains(SymptomReportExport::csv($resS, 'frequency', [], 'eric'), 'Signe;Catégorie;n;Dénominateur'), true);
 
 echo "\n$n tests, $fails échec(s)\n";
 exit($fails ? 1 : 0);

@@ -7,13 +7,15 @@ namespace Pharmaco\Auth;
  *  - Comptes : variable d'environnement APP_USERS_JSON  [{"username","hash","role"}]  (hash = password_hash)
  *  - Session : cookie signé HMAC-SHA256 (APP_SECRET), HttpOnly/Secure/SameSite=Lax, expiration 8 h
  *  - CSRF    : jeton dérivé de la session (HMAC), vérifié sur tout POST
+ *  - État de session : par instance (une instance par requête en pratique) ; helpers purs en static.
  */
-final class Auth
+final class AuthService
 {
     public const ROLES = ['Super Admin', 'Analyste', 'Visualiseur', 'VIP'];
     private const COOKIE = 'PH_SESS';
     private const TTL = 28800;
-    private static ?array $session = null;
+
+    private ?array $session = null;
 
     private static function secret(): string {
         $s = env_get('APP_SECRET');
@@ -27,7 +29,6 @@ final class Auth
     private static function b64e(string $d): string { return rtrim(strtr(base64_encode($d), '+/', '-_'), '='); }
     private static function b64d(string $d): string { return (string) base64_decode(strtr($d, '-_', '+/')); }
     private static function sign(string $data): string { return self::b64e(hash_hmac('sha256', $data, self::secret(), true)); }
-
     private static function setCookie(string $name, string $value, int $expires): void {
         setcookie($name, $value, [
             'expires' => $expires, 'path' => '/', 'secure' => is_https(),
@@ -77,28 +78,28 @@ final class Auth
     private static function users(): array { return \Pharmaco\Users\UserService::credentials(); }
 
     // ── Session ───────────────────────────────────────────────────────────────
-    public static function session(): ?array {
-        if (self::$session !== null) { return self::$session ?: null; }
-        self::$session = [];
+    public function session(): ?array {
+        if ($this->session !== null) { return $this->session ?: null; }
+        $this->session = [];
         $c = $_COOKIE[self::COOKIE] ?? '';
         if (!is_string($c) || substr_count($c, '.') !== 1) { return null; }
         [$p, $sig] = explode('.', $c);
         if (!hash_equals(self::sign($p), $sig)) { return null; }
         $d = json_decode(self::b64d($p), true);
         if (!is_array($d) || ($d['exp'] ?? 0) < time()) { return null; }
-        self::$session = $d;
+        $this->session = $d;
         return $d;
     }
-    public static function user(): ?string { return self::session()['u'] ?? null; }
-    public static function role(): string  { return self::session()['r'] ?? ''; }
-    public static function can(string ...$roles): bool { return in_array(self::role(), $roles, true); }
+    public function user(): ?string { return $this->session()['u'] ?? null; }
+    public function role(): string  { return $this->session()['r'] ?? ''; }
+    public function can(string ...$roles): bool { return in_array($this->role(), $roles, true); }
 
     /**
      * Zones : 'std' (défaut : pages d'analyse) et 'home' (accueil) : tous les rôles ; 'premium' (module payant) : Super Admin et VIP ;
      * 'billing' (page de paiement) : VIP et Super Admin. Un VIP n'accède à rien d'autre que 'billing' sans abonnement actif.
      */
-    public static function allows(string $zone): bool {
-        $r = self::role();
+    public function allows(string $zone): bool {
+        $r = $this->role();
         return match ($zone) {
             'billing' => $r === 'VIP' || $r === 'Super Admin',
             'premium' => $r === 'VIP' || $r === 'Super Admin',
@@ -106,25 +107,25 @@ final class Auth
         };
     }
 
-    public static function requireLogin(string $zone = 'std'): void {
-        if (!self::session() || !\Pharmaco\Users\UserService::stillValid((string) self::user())) {
-            if (self::session()) { self::logout(); }          // compte supprimé : session révoquée
+    public function requireLogin(string $zone = 'std'): void {
+        if (!$this->session() || !\Pharmaco\Users\UserService::stillValid((string) $this->user())) {
+            if ($this->session()) { $this->logout(); }          // compte supprimé : session révoquée
             header('Location: /Login.php'); exit();
         }
-        if (!self::allows($zone)) { http_response_code(403); header('Location: /access_denied.php'); exit(); }
+        if (!$this->allows($zone)) { http_response_code(403); header('Location: /access_denied.php'); exit(); }
         // Compte VIP sans abonnement actif : toujours redirigé vers la page de paiement.
-        if (self::role() === 'VIP' && $zone !== 'billing' && !\Pharmaco\Billing\PaymentService::isActive((string) self::user())) {
+        if ($this->role() === 'VIP' && $zone !== 'billing' && !\Pharmaco\Billing\PaymentService::isActive((string) $this->user())) {
             header('Location: /paiement.php'); exit();
         }
     }
-    public static function requireRole(string ...$roles): void {
-        self::requireLogin();
-        if (!self::can(...$roles)) { http_response_code(403); header('Location: /access_denied.php'); exit(); }
+    public function requireRole(string ...$roles): void {
+        $this->requireLogin();
+        if (!$this->can(...$roles)) { http_response_code(403); header('Location: /access_denied.php'); exit(); }
     }
 
     // ── Connexion ─────────────────────────────────────────────────────────────
     /** @return string|null message d'erreur, null si succès */
-    public static function attempt(string $username, string $password): ?string {
+    public function attempt(string $username, string $password): ?string {
         // Verrou souple (cookie signé) + délai constant : limite le brute-force sans base de données.
         // Un blocage serveur (WAF Vercel) est recommandé en complément — voir README.
         $lf = self::readLock();
@@ -144,7 +145,7 @@ final class Auth
         self::setCookie('PH_LF', '', time() - 3600);
         $p = self::b64e(json_encode(['u' => $u['name'], 'r' => $u['role'], 'sid' => bin2hex(random_bytes(16)), 'exp' => time() + self::TTL]));
         self::setCookie(self::COOKIE, $p . '.' . self::sign($p), time() + self::TTL);
-        self::$session = null;
+        $this->session = null;
         return null;
     }
     private static function readLock(): array {
@@ -158,15 +159,15 @@ final class Auth
         }
         return ['n' => 0, 't' => 0];
     }
-    public static function logout(): void {
+    public function logout(): void {
         self::setCookie(self::COOKIE, '', time() - 3600);
-        self::$session = null;
+        $this->session = null;
     }
 
     // ── CSRF ──────────────────────────────────────────────────────────────────
     /** Jeton lié à la session ; avant connexion : cookie « double submit » aléatoire. */
-    public static function csrfToken(): string {
-        $s = self::session();
+    public function csrfToken(): string {
+        $s = $this->session();
         if ($s) { return self::b64e(hash_hmac('sha256', 'csrf|' . $s['sid'], self::secret(), true)); }
         $t = $_COOKIE['PH_CSRF'] ?? '';
         if (!is_string($t) || !preg_match('/^[A-Za-z0-9_-]{43}$/', $t)) {
@@ -176,12 +177,12 @@ final class Auth
         }
         return $t;
     }
-    public static function csrfField(): string {
-        return '<input type="hidden" name="csrf" value="' . h(self::csrfToken()) . '">';
+    public function csrfField(): string {
+        return '<input type="hidden" name="csrf" value="' . h($this->csrfToken()) . '">';
     }
-    public static function csrfCheck(): void {
+    public function csrfCheck(): void {
         $sent = $_POST['csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
-        if (!is_string($sent) || !hash_equals(self::csrfToken(), $sent)) {
+        if (!is_string($sent) || !hash_equals($this->csrfToken(), $sent)) {
             http_response_code(403);
             exit('Requête refusée (jeton CSRF invalide). Rechargez la page et réessayez.');
         }

@@ -1,15 +1,16 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
-use Pharmaco\Auth\Auth;
-use Pharmaco\Services\{ServiceFactory, EpiAnalyticsService};
-Auth::requireLogin();
+use Pharmaco\Auth\AuthService;
+use Pharmaco\Services\{ServiceFactory, EpiGeographyService};
+$auth = new AuthService();
+$auth->requireLogin();
 
 $ctx = ServiceFactory::context($_GET);
 $page_title = 'Carte des districts'; $active_page = 'carte';
 include __DIR__ . '/_layout.php';
-if ($ctx['ds']):
-    $geo = (new EpiAnalyticsService($ctx['ds']))->geography();
-    $f = $ctx['filters'];
+if ($ctx->ds):
+    $geo = (new EpiGeographyService($ctx->ds))->geography();
+    $f = $ctx->filters;
 ?>
 <form class="dv-card filters" method="get" style="padding:14px">
   <div><label for="from">Du</label><input class="dv-input" type="date" id="from" name="from" value="<?= h($f['from'] ?? '') ?>"></div>

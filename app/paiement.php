@@ -1,14 +1,15 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
-use Pharmaco\Auth\Auth;
+use Pharmaco\Auth\AuthService;
 use Pharmaco\Billing\PaymentService as P;
 use Pharmaco\Users\UserService;
-Auth::requireLogin('billing');                         // accessible au VIP même sans abonnement actif
+$auth = new AuthService();
+$auth->requireLogin('billing');                         // accessible au VIP même sans abonnement actif
 
-$me = (string) Auth::user(); $error = null; $ok = null;
+$me = (string) $auth->user(); $error = null; $ok = null;
 if (($_GET['poll'] ?? '') === '1') { header('Content-Type: application/json'); header('Cache-Control: no-store'); echo json_encode(['active' => P::isActive($me)]); exit(); }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    Auth::csrfCheck();
+    $auth->csrfCheck();
     $error = P::submit($me, (string) ($_POST['reference'] ?? ''), (string) ($_POST['sender'] ?? ''));
     if ($error === null) { header('Location: paiement.php?ok=sent'); exit(); }
 }
@@ -40,7 +41,7 @@ $stLbl = ['submitted' => 'En attente de validation', 'confirmed' => 'Validé', '
     <li>Relevez la <b>référence de la transaction</b> indiquée dans le SMS de confirmation MVola.</li>
     <li>Saisissez-la ci-dessous : l’administrateur vérifie le virement puis valide votre accès.</li>
   </ol>
-  <form method="post" autocomplete="off"><?= Auth::csrfField() ?>
+  <form method="post" autocomplete="off"><?= $auth->csrfField() ?>
     <div class="dv-form-group"><label class="dv-label" for="rf">Référence de la transaction MVola</label><input class="dv-input" id="rf" name="reference" required minlength="6" maxlength="40" pattern="[A-Za-z0-9._\-]+" placeholder="ex. MP260109.1234.A56789"></div>
     <div class="dv-form-group"><label class="dv-label" for="sn">Numéro MVola utilisé pour le virement (facultatif)</label><input class="dv-input" id="sn" name="sender" maxlength="20" inputmode="tel" placeholder="034 00 000 00"></div>
     <button class="dv-btn dv-btn-primary"><i class="bi bi-send-check"></i> Envoyer la référence</button>

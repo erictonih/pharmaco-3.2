@@ -1,22 +1,27 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
-use Pharmaco\Auth\Auth;
-use Pharmaco\Services\{ServiceFactory, EpiAnalyticsService, MpoxDataset};
-Auth::requireLogin();
+use Pharmaco\Auth\AuthService;
+use Pharmaco\Services\{ServiceFactory, EpiOverviewService, EpiTimeSeriesService, EpiGeographyService, EpiDemographicsService, EpiClinicalService, EpiLaboratoryService, MpoxDataset};
+$auth = new AuthService();
+$auth->requireLogin();
 
 $ctx = ServiceFactory::context($_GET);
 $page_title = 'Analyse épidémiologique'; $active_page = 'situation';
 include __DIR__ . '/_layout.php';
-if ($ctx['ds']):
-    $epi = new EpiAnalyticsService($ctx['ds']);
-    $ov = $epi->overview(); $ts = $epi->timeSeries(); $geo = $epi->geography(); $demo = $epi->demographics(); $cli = $epi->clinical(); $lab = $epi->laboratory();
-    $f = $ctx['filters'];
+if ($ctx->ds):
+    $ov = (new EpiOverviewService($ctx->ds))->overview();
+    $ts = (new EpiTimeSeriesService($ctx->ds))->timeSeries();
+    $geo = (new EpiGeographyService($ctx->ds))->geography();
+    $demo = (new EpiDemographicsService($ctx->ds))->demographics();
+    $cli = (new EpiClinicalService($ctx->ds))->clinical();
+    $lab = (new EpiLaboratoryService($ctx->ds))->laboratory();
+    $f = $ctx->filters;
 ?>
 <form class="dv-card filters" method="get" style="padding:14px">
   <div><label for="from">Du</label><input class="dv-input" type="date" id="from" name="from" value="<?= h($f['from'] ?? '') ?>"></div>
   <div><label for="to">Au</label><input class="dv-input" type="date" id="to" name="to" value="<?= h($f['to'] ?? '') ?>"></div>
   <div><label for="region">Région</label><select class="dv-select" id="region" name="region"><option value="">Toutes</option>
-    <?php foreach ($ctx['regions'] as $r): ?><option <?= ($f['region'] ?? '') === $r ? 'selected' : '' ?>><?= h($r) ?></option><?php endforeach; ?></select></div>
+    <?php foreach ($ctx->regions as $r): ?><option <?= ($f['region'] ?? '') === $r ? 'selected' : '' ?>><?= h($r) ?></option><?php endforeach; ?></select></div>
   <button class="dv-btn dv-btn-primary">Filtrer</button>
   <?php if ($f): ?><a class="dv-btn dv-btn-outline" href="situation.php">Réinitialiser</a><?php endif; ?>
   <span class="muted"><?= fr($ov['total']) ?> cas dans la sélection</span>

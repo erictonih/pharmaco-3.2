@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Pharmaco\Users;
 
-use Pharmaco\Auth\Auth;
+use Pharmaco\Auth\AuthService;
 
 /**
  * Gestion des comptes : fusionne la base de données (Turso) et les comptes « de secours » de APP_USERS_JSON.
@@ -33,7 +33,7 @@ final class UserService
             }
             catch (\Throwable $e) { $error = 'Base de données des utilisateurs injoignable.'; error_log('[pharmaco][users] ' . $e->getMessage()); }
         }
-        foreach (Auth::envUsers() as $key => $u) {
+        foreach (AuthService::envUsers() as $key => $u) {
             $out[$key] = ['username' => $u['name'], 'hash' => $u['hash'], 'role' => $u['role'], 'created_at' => '', 'created_by' => '', 'expires_at' => null, 'source' => 'env'];
         }
         uasort($out, fn($a, $b) => strcasecmp($a['username'], $b['username']));
@@ -50,7 +50,7 @@ final class UserService
     /** @return string|null message d'erreur */
     public static function validate(string $username, string $role, string $password, string $confirm): ?string {
         if (!preg_match('/^[A-Za-z0-9._@-]{3,50}$/', $username)) { return 'Identifiant invalide : 3 à 50 caractères (lettres, chiffres, . _ - @).'; }
-        if (!in_array($role, Auth::ROLES, true)) { return 'Rôle invalide.'; }
+        if (!in_array($role, AuthService::ROLES, true)) { return 'Rôle invalide.'; }
         if (strlen($password) < self::MIN_PASSWORD) { return 'Mot de passe trop court (' . self::MIN_PASSWORD . ' caractères minimum).'; }
         if (strlen($password) > 1024) { return 'Mot de passe trop long.'; }
         if (!hash_equals($password, $confirm)) { return 'La confirmation du mot de passe ne correspond pas.'; }
@@ -125,7 +125,7 @@ final class UserService
      * Si la base est injoignable, on ne coupe pas les sessions valides (disponibilité).
      */
     public static function stillValid(string $username): bool {
-        if (isset(Auth::envUsers()[mb_strtolower($username, 'UTF-8')])) { return true; }
+        if (isset(AuthService::envUsers()[mb_strtolower($username, 'UTF-8')])) { return true; }
         $store = self::store();
         if (!$store) { return true; }
         $f = self::cacheFile($username);

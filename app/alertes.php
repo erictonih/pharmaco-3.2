@@ -1,15 +1,16 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
-use Pharmaco\Auth\Auth;
+use Pharmaco\Auth\AuthService;
 use Pharmaco\Services\{ServiceFactory, OutbreakAlertService, DataQualityService};
-Auth::requireLogin();
+$auth = new AuthService();
+$auth->requireLogin();
 
 $ctx = ServiceFactory::context([]);
 $page_title = 'Alertes & qualité des données'; $active_page = 'alertes';
 include __DIR__ . '/_layout.php';
-if ($ctx['full']):
-    $al = (new OutbreakAlertService($ctx['full']))->districtAlerts();
-    $q  = (new DataQualityService($ctx['full']))->report();
+if ($ctx->full):
+    $al = (new OutbreakAlertService($ctx->full))->districtAlerts();
+    $q  = (new DataQualityService($ctx->full))->report();
     $S = $al['summary']; $lv = ['', 'Surveillance', 'Élevé', 'Critique'];
     $labels = ['date' => 'Date de notification', 'district' => 'District', 'region' => 'Région', 'status' => 'Classification', 'age' => 'Âge', 'sex' => 'Sexe', 'outcome' => 'Évolution'];
 ?>

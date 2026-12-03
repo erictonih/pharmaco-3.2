@@ -3,10 +3,11 @@
  * _layout.php — en-tête + barre latérale (inclus par les pages). Variables attendues :
  * $page_title, $active_page, $breadcrumb (facultatif), $ctx (facultatif, pour le bandeau de fraîcheur des données)
  */
-use Pharmaco\Auth\Auth;
+use Pharmaco\Auth\AuthService;
+$auth = new AuthService();
 $active_page = $active_page ?? 'index';
 $page_title  = $page_title ?? 'DVSSER';
-$uname = Auth::user() ?? 'Utilisateur';
+$uname = $auth->user() ?? 'Utilisateur';
 $nav = [
     'index'     => ['index.php',     'bi-speedometer2', 'Tableau de bord'],
     'situation' => ['situation.php', 'bi-bar-chart-line', 'Analyse épidémiologique'],
@@ -17,13 +18,13 @@ $nav = [
     'alertes'   => ['alertes.php',   'bi-exclamation-triangle', 'Alertes & qualité des données'],
 ];
 $zones = ['index' => 'home', 'situation' => 'std', 'carte' => 'std', 'alertes' => 'std', 'symptomes' => 'std', 'rapport' => 'premium', 'sitrep' => 'premium'];
-$nav = array_filter($nav, fn($k) => Auth::allows($zones[$k] ?? 'std'), ARRAY_FILTER_USE_KEY);
-if (Auth::can('VIP')) {
-    if (!\Pharmaco\Billing\PaymentService::isActive((string) Auth::user())) { $nav = []; }          // sans abonnement : seul le paiement est accessible
+$nav = array_filter($nav, fn($k) => $auth->allows($zones[$k] ?? 'std'), ARRAY_FILTER_USE_KEY);
+if ($auth->can('VIP')) {
+    if (!\Pharmaco\Billing\PaymentService::isActive((string) $auth->user())) { $nav = []; }          // sans abonnement : seul le paiement est accessible
     $nav['paiement'] = ['paiement.php', 'bi-star', 'Abonnement VIP'];
 }
 $admin_nav = [];
-if (Auth::can('Super Admin')) {
+if ($auth->can('Super Admin')) {
     $np = \Pharmaco\Billing\PaymentService::pendingCount();
     $admin_nav = ['utilisateurs' => ['utilisateurs.php', 'bi-people', 'Utilisateurs'], 'paiements' => ['paiements.php', 'bi-cash-coin', 'Paiements MVola' . ($np ? ' (' . $np . ')' : '')]];
 }
@@ -79,7 +80,7 @@ function json_js($v): string { return json_encode($v, JSON_UNESCAPED_UNICODE | J
     <div class="dv-sidebar-footer">
         <div class="dv-user-box">
             <div class="dv-avatar"><?= h(strtoupper(substr($uname, 0, 2))) ?></div>
-            <div><div class="dv-user-name"><?= h($uname) ?></div><div class="dv-user-role"><?= h(Auth::role()) ?></div></div>
+            <div><div class="dv-user-name"><?= h($uname) ?></div><div class="dv-user-role"><?= h($auth->role()) ?></div></div>
             <a href="logout.php" class="dv-logout-btn" title="Déconnexion"><i class="bi bi-box-arrow-right"></i></a>
         </div>
     </div>
@@ -91,12 +92,12 @@ function json_js($v): string { return json_encode($v, JSON_UNESCAPED_UNICODE | J
             <span class="dv-page-title"><?= h($page_title) ?></span>
         </div>
         <div class="dv-topbar-right">
-            <?php if (!empty($ctx['full'])): $m = $ctx['full']->meta; ?>
+            <?php if (!empty($ctx->full)): $m = $ctx->full->meta; ?>
               <span class="muted" title="Source : Google Sheet (lecture seule)">
                 <i class="bi bi-cloud-check"></i> Données du <?= h(date('d/m/Y H:i', (int) $m['fetched_at'])) ?><?= !empty($m['stale']) ? ' <b style="color:#e53e3e">(cache périmé)</b>' : '' ?>
               </span>
-              <?php if (Auth::can('Super Admin', 'Analyste')): ?>
-              <form method="post" action="actualiser.php" style="display:inline"><?= Auth::csrfField() ?><input type="hidden" name="back" value="<?= h(basename($_SERVER['PHP_SELF'])) ?>">
+              <?php if ($auth->can('Super Admin', 'Analyste')): ?>
+              <form method="post" action="actualiser.php" style="display:inline"><?= $auth->csrfField() ?><input type="hidden" name="back" value="<?= h(basename($_SERVER['PHP_SELF'])) ?>">
                 <button class="dv-theme-btn" title="Actualiser depuis le Google Sheet"><i class="bi bi-arrow-clockwise"></i></button></form>
               <?php endif; ?>
             <?php endif; ?>
@@ -104,6 +105,6 @@ function json_js($v): string { return json_encode($v, JSON_UNESCAPED_UNICODE | J
         </div>
     </header>
     <div class="dv-content dv-animate">
-<?php if (!empty($ctx['error'])): ?>
-    <div class="dv-alert dv-alert-error"><i class="bi bi-exclamation-octagon"></i> <?= h($ctx['error']) ?></div>
+<?php if (!empty($ctx->error)): ?>
+    <div class="dv-alert dv-alert-error"><i class="bi bi-exclamation-octagon"></i> <?= h($ctx->error) ?></div>
 <?php endif; ?>

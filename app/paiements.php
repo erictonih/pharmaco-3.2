@@ -1,13 +1,14 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
-use Pharmaco\Auth\Auth;
+use Pharmaco\Auth\AuthService;
 use Pharmaco\Billing\PaymentService as P;
 use Pharmaco\Users\UserService;
-Auth::requireRole('Super Admin');                      // validation réservée au Super Admin
+$auth = new AuthService();
+$auth->requireRole('Super Admin');                      // validation réservée au Super Admin
 
-$me = (string) Auth::user(); $error = null; $ok = null;
+$me = (string) $auth->user(); $error = null; $ok = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    Auth::csrfCheck();
+    $auth->csrfCheck();
     $a = (string) ($_POST['action'] ?? '');
     if ($a === 'accept' || $a === 'reject') {
         $r = P::decide($me, (string) ($_POST['id'] ?? ''), $a === 'accept', (string) ($_POST['note'] ?? ''));
@@ -33,7 +34,7 @@ $lbl = ['submitted' => 'En attente', 'confirmed' => 'Validé', 'rejected' => 'Re
   <?php foreach ($pending as $p): ?><tr>
     <td class="muted"><?= h($p['created_at']) ?></td><td><b><?= h($p['username']) ?></b></td><td><code><?= h($p['reference']) ?></code></td><td><?= h($p['sender'] ?: '—') ?></td>
     <td><?= h($fmt($p['amount'])) ?> <?= h($p['currency']) ?></td><td><?= (int) $p['days'] ?> j</td>
-    <td><form method="post" style="display:flex;gap:6px;align-items:center"><?= Auth::csrfField() ?><input type="hidden" name="id" value="<?= h($p['id']) ?>">
+    <td><form method="post" style="display:flex;gap:6px;align-items:center"><?= $auth->csrfField() ?><input type="hidden" name="id" value="<?= h($p['id']) ?>">
       <input class="dv-input" name="note" maxlength="200" placeholder="Motif (rejet)" style="width:140px">
       <button class="dv-btn dv-btn-primary" name="action" value="accept" onclick="return confirm('Valider le paiement <?= h($p['reference']) ?> de « <?= h(addslashes($p['username'])) ?> » ? L\'accès sera ouvert immédiatement.')"><i class="bi bi-check-lg"></i> Valider</button>
       <button class="dv-btn" style="color:#e53e3e" name="action" value="reject" onclick="return confirm('Rejeter cette transaction ?')"><i class="bi bi-x-lg"></i> Rejeter</button></form></td>

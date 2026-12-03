@@ -1,13 +1,14 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
-use Pharmaco\Auth\Auth;
+use Pharmaco\Auth\AuthService;
 use Pharmaco\Users\{UserService, BackupService};
-Auth::requireRole('Super Admin');                     // page réservée au Super Admin
+$auth = new AuthService();
+$auth->requireRole('Super Admin');                     // page réservée au Super Admin
 
-$me = (string) Auth::user();
+$me = (string) $auth->user();
 $error = null; $form = ['username' => '', 'role' => 'Visualiseur', 'type' => 'permanent', 'expires' => '']; $diag = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    Auth::csrfCheck();
+    $auth->csrfCheck();
     $action = (string) ($_POST['action'] ?? '');
     if ($action === 'create') {
         $form = ['username' => trim((string) ($_POST['username'] ?? '')), 'role' => (string) ($_POST['role'] ?? ''), 'type' => (string) ($_POST['type'] ?? 'permanent'), 'expires' => (string) ($_POST['expires'] ?? '')];
@@ -81,7 +82,7 @@ $roleDesc = ['Super Admin' => 'Accès complet, gestion des utilisateurs', 'Analy
         <td style="text-align:right">
           <?php if ($u['source'] === 'db' && !$self): ?>
           <form method="post" onsubmit="return confirm('Supprimer l\'utilisateur « <?= h(addslashes($u['username'])) ?> » ? Il perdra immédiatement l\'accès.')" style="display:inline">
-            <?= Auth::csrfField() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="username" value="<?= h($u['username']) ?>">
+            <?= $auth->csrfField() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="username" value="<?= h($u['username']) ?>">
             <button class="dv-btn" style="color:#e53e3e" title="Supprimer"><i class="bi bi-trash"></i> Supprimer</button>
           </form>
           <?php else: ?><span class="muted"><?= $self ? '—' : 'verrouillé' ?></span><?php endif; ?>
@@ -92,10 +93,10 @@ $roleDesc = ['Super Admin' => 'Accès complet, gestion des utilisateurs', 'Analy
 
 <div class="dv-card" id="addBox" <?= ($error && ($_POST['action'] ?? '') === 'create') ? '' : 'hidden' ?>>
   <div class="dv-card-header">Ajouter un utilisateur</div>
-  <form method="post" autocomplete="off" style="max-width:460px"><?= Auth::csrfField() ?><input type="hidden" name="action" value="create">
+  <form method="post" autocomplete="off" style="max-width:460px"><?= $auth->csrfField() ?><input type="hidden" name="action" value="create">
     <div class="dv-form-group"><label class="dv-label" for="nu">Identifiant</label><input class="dv-input" id="nu" name="username" required minlength="3" maxlength="50" pattern="[A-Za-z0-9._@\-]+" value="<?= h($form['username']) ?>" autocomplete="off"></div>
     <div class="dv-form-group"><label class="dv-label" for="nr">Rôle</label>
-      <select class="dv-input" id="nr" name="role"><?php foreach (Auth::ROLES as $r): ?><option value="<?= h($r) ?>" <?= $form['role'] === $r ? 'selected' : '' ?>><?= h($r) ?> — <?= h($roleDesc[$r]) ?></option><?php endforeach; ?></select></div>
+      <select class="dv-input" id="nr" name="role"><?php foreach (AuthService::ROLES as $r): ?><option value="<?= h($r) ?>" <?= $form['role'] === $r ? 'selected' : '' ?>><?= h($r) ?> — <?= h($roleDesc[$r]) ?></option><?php endforeach; ?></select></div>
     <div class="dv-form-group"><label class="dv-label" for="nt">Type de compte</label>
       <select class="dv-input" id="nt" name="type"><?php foreach (UserService::TYPES as $k => $l): ?><option value="<?= h($k) ?>" <?= $form['type'] === $k ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></div>
     <div class="dv-form-group" id="nxBox" <?= $form['type'] === 'limite' ? '' : 'hidden' ?>><label class="dv-label" for="nx">Date et heure d’expiration (heure de Madagascar, UTC+3)</label>
@@ -110,7 +111,7 @@ $roleDesc = ['Super Admin' => 'Accès complet, gestion des utilisateurs', 'Analy
   <div class="dv-card-header">Stockage des comptes</div>
   <div style="padding:14px">
     <p class="muted" style="margin-top:0">Les comptes créés ici sont écrits dans la base distante Turso (persistante : ils survivent aux redéploiements et aux redémarrages). Le test ci-dessous écrit puis relit une valeur réelle dans cette base.</p>
-    <form method="post"><?= Auth::csrfField() ?><input type="hidden" name="action" value="diag"><button class="dv-btn"><i class="bi bi-shield-check"></i> Tester la persistance</button></form>
+    <form method="post"><?= $auth->csrfField() ?><input type="hidden" name="action" value="diag"><button class="dv-btn"><i class="bi bi-shield-check"></i> Tester la persistance</button></form>
     <?php if ($diag): ?>
       <?php if (isset($diag['error'])): ?><div class="dv-alert dv-alert-error" style="margin-top:10px"><?= h($diag['error']) ?></div>
       <?php else: ?><div class="dv-alert <?= $diag['roundtrip'] ? 'dv-alert-success' : 'dv-alert-error' ?>" style="margin-top:10px">
@@ -125,15 +126,15 @@ $roleDesc = ['Super Admin' => 'Accès complet, gestion des utilisateurs', 'Analy
     <p class="muted" style="margin-top:0">Comptes, abonnements VIP et transactions MVola sont stockés dans la base Turso, hors du site : ils ne sont pas touchés par un redéploiement. Une sauvegarde automatique est enregistrée chaque nuit (14 conservées). Pour une copie hors ligne, téléchargez la sauvegarde ci-dessous.
       <b>Le fichier contient les empreintes des mots de passe : gardez-le en lieu sûr.</b></p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <form method="post"><?= Auth::csrfField() ?><input type="hidden" name="action" value="export"><button class="dv-btn"><i class="bi bi-download"></i> Télécharger la sauvegarde</button></form>
-      <form method="post"><?= Auth::csrfField() ?><input type="hidden" name="action" value="snapshot_now"><button class="dv-btn"><i class="bi bi-save"></i> Sauvegarder maintenant</button></form>
+      <form method="post"><?= $auth->csrfField() ?><input type="hidden" name="action" value="export"><button class="dv-btn"><i class="bi bi-download"></i> Télécharger la sauvegarde</button></form>
+      <form method="post"><?= $auth->csrfField() ?><input type="hidden" name="action" value="snapshot_now"><button class="dv-btn"><i class="bi bi-save"></i> Sauvegarder maintenant</button></form>
     </div>
-    <form method="post" enctype="multipart/form-data" style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><?= Auth::csrfField() ?><input type="hidden" name="action" value="import">
+    <form method="post" enctype="multipart/form-data" style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><?= $auth->csrfField() ?><input type="hidden" name="action" value="import">
       <input type="file" name="backup" accept="application/json,.json" required aria-label="Fichier de sauvegarde">
       <button class="dv-btn" onclick="return confirm('Restaurer depuis ce fichier ? Les données manquantes sont ajoutées, rien n\'est supprimé ni écrasé.')"><i class="bi bi-upload"></i> Restaurer (fusion)</button></form>
     <?php if ($snaps): ?><table class="dv-table" style="margin-top:12px"><thead><tr><th>Sauvegarde (UTC)</th><th>Par</th><th>Comptes</th><th>Transactions</th><th></th></tr></thead><tbody>
       <?php foreach ($snaps as $sn): ?><tr><td><?= h($sn['created_at']) ?></td><td class="muted"><?= h($sn['created_by']) ?></td><td><?= (int) $sn['users'] ?></td><td><?= (int) $sn['payments'] ?></td>
-        <td><form method="post"><?= Auth::csrfField() ?><input type="hidden" name="action" value="snapshot_dl"><input type="hidden" name="id" value="<?= h($sn['id']) ?>"><button class="dv-btn" style="padding:2px 8px">Télécharger</button></form></td></tr><?php endforeach; ?></tbody></table>
+        <td><form method="post"><?= $auth->csrfField() ?><input type="hidden" name="action" value="snapshot_dl"><input type="hidden" name="id" value="<?= h($sn['id']) ?>"><button class="dv-btn" style="padding:2px 8px">Télécharger</button></form></td></tr><?php endforeach; ?></tbody></table>
     <?php else: ?><p class="muted" style="margin-bottom:0">Aucune sauvegarde automatique enregistrée pour l’instant.</p><?php endif; ?>
   </div>
 </div>

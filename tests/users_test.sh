@@ -7,7 +7,7 @@ export APP_USERS_JSON=$(php -r 'echo json_encode([["username"=>"root","hash"=>pa
 (setsid php -S 127.0.0.1:8091 tests/mock/fake_turso.php >/dev/null 2>&1 &); sleep 1
 php -r '
 require "src/bootstrap.php";
-use Pharmaco\Users\UserService; use Pharmaco\Auth\Auth; $f = 0;
+use Pharmaco\Users\UserService; use Pharmaco\Auth\AuthService; $f = 0;
 function t($n,$g,$w){ global $f; if($g===$w){echo "  ok   $n\n";}else{$f++;echo "  FAIL $n: ".json_encode($g)." / ".json_encode($w)."\n";} }
 $PW = "MotDePasse-1234"; function rm_cache(){ foreach (glob(cache_dir() . "/uv_*") ?: [] as $x) { @unlink($x); } }
 t("liste initiale = compte de secours", array_column(UserService::listAll()["users"], "source", "username"), ["root" => "env"]);
@@ -21,8 +21,8 @@ t("rôle invalide", UserService::create("root", "bob", "Dieu", $PW, $PW), "Rôle
 t("identifiant invalide", str_contains((string) UserService::create("root", "a b<script>", "Analyste", $PW, $PW), "Identifiant invalide"), true);
 t("hash stocké (pas de clair)", (function(){ foreach (UserService::listAll()["users"] as $u) { if ($u["username"]==="alice") return password_verify("MotDePasse-1234",$u["hash"]) && $u["hash"] !== "MotDePasse-1234"; } return false; })(), true);
 $_COOKIE = [];
-t("connexion avec le nouveau compte", Auth::attempt("alice", $PW), null);
-t("compte de secours toujours valide", Auth::attempt("root", "RootPassword123"), null);
+t("connexion avec le nouveau compte", (new AuthService())->attempt("alice", $PW), null);
+t("compte de secours toujours valide", (new AuthService())->attempt("root", "RootPassword123"), null);
 t("suppression de soi-même refusée", str_contains((string) UserService::delete("alice", "alice"), "propre compte"), true);
 t("suppression compte de secours refusée", str_contains((string) UserService::delete("autre", "root"), "APP_USERS_JSON"), true);
 t("compte valide avant suppression", UserService::stillValid("alice"), true);
@@ -37,7 +37,7 @@ $r = UserService::listAll();
 t("base en panne : repli sur comptes de secours", [array_column($r["users"], "username"), $r["error"] !== null], [["root"], true]);
 t("base en panne : création refusée", UserService::create("root", "zed", "Analyste", $PW, $PW) !== null, true);
 t("base en panne : sessions non coupées", UserService::stillValid("adm3"), true);
-t("base en panne : connexion de secours", Auth::attempt("root", "RootPassword123"), null);
+t("base en panne : connexion de secours", (new AuthService())->attempt("root", "RootPassword123"), null);
 unlink("/tmp/fake_turso_down");
 // ── Comptes limités / permanents ──
 $fut = (new DateTimeImmutable("+2 days", new DateTimeZone("Indian/Antananarivo")))->format("Y-m-d\\TH:i");
@@ -50,11 +50,11 @@ $u = array_values(array_filter(UserService::listAll()["users"], fn($x) => $x["us
 t("expires_at stocké en UTC (+2 j, ±1 min)", $u && abs(strtotime($u["expires_at"] . " UTC") - (time() + 2 * 86400)) < 120, true);
 t("affichage en heure de Madagascar", $u ? UserService::localTime($u["expires_at"]) === (new DateTimeImmutable($u["expires_at"], new DateTimeZone("UTC")))->setTimezone(new DateTimeZone("Indian/Antananarivo"))->format("d/m/Y H:i") : false, true);
 t("compte permanent sans expiration", array_values(array_filter(UserService::listAll()["users"], fn($x) => $x["username"] === "adm3"))[0]["expires_at"], null);
-t("connexion compte limité avant expiration", Auth::attempt("tmp1", $PW), null);
+t("connexion compte limité avant expiration", (new AuthService())->attempt("tmp1", $PW), null);
 // expiration : on recule la date directement dans la base (faux Turso = SQLite)
 $db = new PDO("sqlite:/tmp/fake_turso.db"); $db->exec("UPDATE app_users SET expires_at = \"2020-01-01 00:00:00\" WHERE username_lc = \"tmp1\"");
 rm_cache();
-t("compte expiré : connexion refusée", Auth::attempt("tmp1", $PW) !== null, true);
+t("compte expiré : connexion refusée", (new AuthService())->attempt("tmp1", $PW) !== null, true);
 t("compte expiré : accès révoqué", UserService::stillValid("tmp1"), false);
 t("compte expiré : supprimé de la base", (int) $db->query("SELECT COUNT(*) FROM app_users WHERE username_lc = \"tmp1\"")->fetchColumn(), 0);
 t("compte expiré : absent de la liste", in_array("tmp1", array_column(UserService::listAll()["users"], "username"), true), false);

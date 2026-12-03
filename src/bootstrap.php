@@ -12,6 +12,10 @@ error_reporting(E_ALL);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 date_default_timezone_set('Indian/Antananarivo');
+// Fallbacks si l'extension mbstring est indisponible (ex. PHP local sans mbstring) : mêmes signatures/semantiques.
+if (!function_exists('mb_internal_encoding')) { function mb_internal_encoding($e = 'UTF-8'): string { return 'UTF-8'; } }
+if (!function_exists('mb_strtolower')) { function mb_strtolower($s, $e = 'UTF-8'): string { $v = strtolower((string) $s); return function_exists('iconv') ? (@iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $v) ?: $v) : $v; } }
+if (!function_exists('mb_substr')) { function mb_substr($s, $start, $len = null, $e = 'UTF-8'): string { return $len === null ? substr((string) $s, $start) : substr((string) $s, $start, $len); } }
 mb_internal_encoding('UTF-8');
 
 spl_autoload_register(static function (string $class): void {

@@ -1,4 +1,4 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
-\Pharmaco\Auth\Auth::logout();
+(new \Pharmaco\Auth\AuthService())->logout();
 header('Location: Login.php');

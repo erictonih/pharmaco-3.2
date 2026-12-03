@@ -1,17 +1,19 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
-use Pharmaco\Auth\Auth;
-use Pharmaco\Services\{ServiceFactory, EpiAnalyticsService, OutbreakAlertService};
-Auth::requireLogin('home');
+use Pharmaco\Auth\AuthService;
+use Pharmaco\Services\{ServiceFactory, EpiOverviewService, EpiTimeSeriesService, EpiGeographyService, OutbreakAlertService};
+$auth = new AuthService();
+$auth->requireLogin('home');
 
 $ctx = ServiceFactory::context($_GET);
 $page_title = 'Tableau de bord'; $active_page = 'index';
 include __DIR__ . '/_layout.php';
 
-if ($ctx['ds']):
-    $epi = new EpiAnalyticsService($ctx['ds']);
-    $ov = $epi->overview(); $ts = $epi->timeSeries(); $geo = $epi->geography();
-    $al = (new OutbreakAlertService($ctx['full']))->districtAlerts();   // les alertes se calculent toujours sur l'ensemble des données
+if ($ctx->ds):
+    $ov = (new EpiOverviewService($ctx->ds))->overview();
+    $ts = (new EpiTimeSeriesService($ctx->ds))->timeSeries();
+    $geo = (new EpiGeographyService($ctx->ds))->geography();
+    $al = (new OutbreakAlertService($ctx->full))->districtAlerts();   // les alertes se calculent toujours sur l'ensemble des données
     $top = array_slice($geo['districts_28d'], 0, 10, true);
     $t = $ov['trend'];
 ?>

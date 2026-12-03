@@ -1,15 +1,16 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
-use Pharmaco\Auth\Auth;
+use Pharmaco\Auth\AuthService;
 use Pharmaco\Services\{ServiceFactory, ReportService};
-Auth::requireLogin('premium');
+$auth = new AuthService();
+$auth->requireLogin('premium');
 
 $ctx = ServiceFactory::context([]);                          // jeu de données complet : la période est appliquée par ReportService
 $page_title = 'Point de situation'; $active_page = 'rapport';
 include __DIR__ . '/_layout.php';
 $rep = null;
-if ($ctx['full']) {
-    $rep = (new ReportService($ctx['full']))->build(
+if ($ctx->full) {
+    $rep = (new ReportService($ctx->full))->build(
         isset($_GET['from']) ? (string) $_GET['from'] : null,
         isset($_GET['to'])   ? (string) $_GET['to']   : null
     );
@@ -69,5 +70,5 @@ document.querySelectorAll('[data-days]').forEach(b=>b.addEventListener('click',(
 }));
 </script>
 <?php elseif ($rep): ?><div class="dv-alert dv-alert-error">Aucune date de notification exploitable dans le Sheet.</div>
-<?php else: ?><div class="dv-alert dv-alert-error"><?= h($ctx['error'] ?? 'Données indisponibles.') ?></div><?php endif; ?>
+<?php else: ?><div class="dv-alert dv-alert-error"><?= h($ctx->error ?? 'Données indisponibles.') ?></div><?php endif; ?>
 <?php include __DIR__ . '/_footer.php'; ?>

@@ -1,15 +1,16 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
-use Pharmaco\Auth\Auth;
+use Pharmaco\Auth\AuthService;
 use Pharmaco\Services\{ServiceFactory, SitRepService};
-Auth::requireLogin('premium');
+$auth = new AuthService();
+$auth->requireLogin('premium');
 
 $ctx = ServiceFactory::context([]);                          // jeu de données complet : la période est appliquée par SitRepService
 $page_title = 'SitRep hebdomadaire (PDF / Word)'; $active_page = 'sitrep';
 include __DIR__ . '/_layout.php';
 $sr = null; $weeks = []; $months = [];
-if ($ctx['full']) {
-    $svc = new SitRepService($ctx['full']);
+if ($ctx->full) {
+    $svc = new SitRepService($ctx->full);
     $g = static fn(string $k): ?string => isset($_GET[$k]) && is_string($_GET[$k]) ? $_GET[$k] : null;
     $sr = $svc->build(['mode' => $g('mode') ?? 'week', 'week' => $g('week'), 'month' => $g('month'), 'from' => $g('from'), 'to' => $g('to'), 'cum_from' => $g('cum_from'), 'num' => $g('num')]);
     if (empty($sr['empty'])) {
@@ -102,5 +103,5 @@ if ($ctx['full']) {
 })();
 </script>
 <?php elseif ($sr): ?><div class="dv-alert dv-alert-error">Aucune date de notification exploitable dans le Sheet.</div>
-<?php else: ?><div class="dv-alert dv-alert-error"><?= h($ctx['error'] ?? 'Données indisponibles.') ?></div><?php endif; ?>
+<?php else: ?><div class="dv-alert dv-alert-error"><?= h($ctx->error ?? 'Données indisponibles.') ?></div><?php endif; ?>
 <?php include __DIR__ . '/_footer.php'; ?>

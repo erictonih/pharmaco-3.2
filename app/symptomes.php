@@ -1,17 +1,18 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
-use Pharmaco\Auth\Auth;
-use Pharmaco\Services\{ServiceFactory, MpoxDataset, SymptomAnalytics};
-Auth::requireLogin();
+use Pharmaco\Auth\AuthService;
+use Pharmaco\Services\{ServiceFactory, MpoxDataset, SymptomAnalytics, SymptomReportExport};
+$auth = new AuthService();
+$auth->requireLogin();
 
 $ctx = ServiceFactory::context([]);
-$canIntimate = Auth::can('Super Admin', 'Analyste');     // signes génitaux / anaux : réservés à ces rôles
+$canIntimate = $auth->can('Super Admin', 'Analyste');     // signes génitaux / anaux : réservés à ces rôles
 $g = static fn(string $k): string => isset($_GET[$k]) && is_string($_GET[$k]) ? trim($_GET[$k]) : '';
 $f = []; $res = null; $ds = null; $districts = []; $flt = [];
-if ($ctx['full']) {
-    $full = $ctx['full'];
+if ($ctx->full) {
+    $full = $ctx->full;
     foreach (['from', 'to'] as $k) { if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $g($k))) { $f[$k] = $g($k); } }
-    if ($g('region') !== '' && in_array($g('region'), $ctx['regions'], true)) { $f['region'] = $g('region'); }
+    if ($g('region') !== '' && in_array($g('region'), $ctx->regions, true)) { $f['region'] = $g('region'); }
     $inRegion = $full->filter(array_intersect_key($f, ['region' => 1]));
     $districts = $inRegion->distinct('district');
     if ($g('district') !== '' && in_array($g('district'), $districts, true)) { $f['district'] = $g('district'); }
@@ -32,9 +33,9 @@ if ($ctx['full']) {
 $exp = $g('export');
 if ($res && ($exp === 'csv' || $exp === 'pdflog')) {
     $section = preg_replace('/[^a-z]/', '', $g('section'));
-    error_log('[pharmaco][export] ' . json_encode(['module' => 'symptomes', 'format' => $exp === 'csv' ? 'csv' : 'pdf', 'section' => $section, 'user' => Auth::user(), 'role' => Auth::role(), 'filters' => $f, 'intimate' => $canIntimate, 'at' => date('c')], JSON_UNESCAPED_UNICODE));
+    error_log('[pharmaco][export] ' . json_encode(['module' => 'symptomes', 'format' => $exp === 'csv' ? 'csv' : 'pdf', 'section' => $section, 'user' => $auth->user(), 'role' => $auth->role(), 'filters' => $f, 'intimate' => $canIntimate, 'at' => date('c')], JSON_UNESCAPED_UNICODE));
     if ($exp === 'pdflog') { http_response_code(204); exit; }
-    $csv = SymptomAnalytics::csv($res, $section, $flt, (string) Auth::user());
+    $csv = SymptomReportExport::csv($res, $section, $flt, (string) $auth->user());
     if ($csv === '') { http_response_code(400); exit('Section inconnue'); }
     header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="symptomes_' . $section . '_' . date('Ymd') . '.csv"'); header('X-Content-Type-Options: nosniff');
     echo $csv; exit;
@@ -82,7 +83,7 @@ $tabs = ['overview' => 'Vue d\'ensemble', 'frequency' => 'Fréquence', 'assoc' =
   <div><label for="from">Du</label><input class="dv-input" type="date" id="from" name="from" value="<?= h($f['from'] ?? '') ?>"></div>
   <div><label for="to">Au</label><input class="dv-input" type="date" id="to" name="to" value="<?= h($f['to'] ?? '') ?>"></div>
   <div><label for="region">Région</label><select class="dv-select" id="region" name="region"><option value="">Toutes</option>
-    <?php foreach ($ctx['regions'] as $r): ?><option <?= ($f['region'] ?? '') === $r ? 'selected' : '' ?>><?= h($r) ?></option><?php endforeach; ?></select></div>
+    <?php foreach ($ctx->regions as $r): ?><option <?= ($f['region'] ?? '') === $r ? 'selected' : '' ?>><?= h($r) ?></option><?php endforeach; ?></select></div>
   <div><label for="district">District</label><select class="dv-select" id="district" name="district"><option value="">Tous</option>
     <?php foreach ($districts as $d): ?><option <?= ($f['district'] ?? '') === $d ? 'selected' : '' ?>><?= h($d) ?></option><?php endforeach; ?></select></div>
   <div><label for="status">Statut du cas</label><select class="dv-select" id="status" name="status"><option value="">Tous</option>
@@ -101,7 +102,7 @@ $tabs = ['overview' => 'Vue d\'ensemble', 'frequency' => 'Fréquence', 'assoc' =
 
 <div id="syReport">
 <div class="sy-printhead"><h2>DVSSER — Symptômes &amp; profil clinique</h2>
-  <p class="muted">Filtres : <?= h(implode(' · ', array_map(fn($k, $v) => "$k : $v", array_keys($flt), $flt))) ?> — généré le <?= h(date('d/m/Y H:i')) ?> par <?= h((string) Auth::user()) ?><br>
+  <p class="muted">Filtres : <?= h(implode(' · ', array_map(fn($k, $v) => "$k : $v", array_keys($flt), $flt))) ?> — généré le <?= h(date('d/m/Y H:i')) ?> par <?= h((string) $auth->user()) ?><br>
   Analyse descriptive de surveillance, non diagnostique. Fréquences = mentions dans le texte libre (borne basse).</p></div>
 <div class="sy-tabs" role="tablist" id="syTabs"><?php $i = 0; foreach ($tabs as $k => $l): ?><button type="button" role="tab" data-t="<?= $k ?>" aria-selected="<?= $i++ === 0 ? 'true' : 'false' ?>"><?= h($l) ?></button><?php endforeach; ?></div>
 
@@ -189,5 +190,5 @@ $tabs = ['overview' => 'Vue d\'ensemble', 'frequency' => 'Fréquence', 'assoc' =
 <?php $cartoKey = (string) env_get('CARTO_API_KEY', ''); $tileUrl = $cartoKey !== '' ? 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=' . rawurlencode($cartoKey) : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'; ?>
 <script>window.SYMP=<?= json_js($res) ?>;window.SYMP_TILES=<?= json_js($tileUrl) ?>;window.SYMP_LOG=<?= json_js('symptomes.php?' . http_build_query($self + ['export' => 'pdflog', 'section' => 'pdf'])) ?>;</script>
 <script src="js/symptomes.js"></script>
-<?php else: ?><div class="dv-alert dv-alert-error"><?= h($ctx['error'] ?? 'Données indisponibles.') ?></div><?php endif; ?>
+<?php else: ?><div class="dv-alert dv-alert-error"><?= h($ctx->error ?? 'Données indisponibles.') ?></div><?php endif; ?>
 <?php include __DIR__ . '/_footer.php'; ?>
