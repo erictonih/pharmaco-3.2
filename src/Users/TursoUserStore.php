@@ -20,6 +20,7 @@ final class TursoUserStore implements UserStore
     /** Colonnes ajoutées aux tables créées par une version précédente (erreur « duplicate column » ignorée). */
     private const ALTERS = [
         'ALTER TABLE app_users ADD COLUMN expires_at TEXT',
+        'ALTER TABLE app_users ADD COLUMN pages TEXT',
         'ALTER TABLE app_payments ADD COLUMN reference TEXT', 'ALTER TABLE app_payments ADD COLUMN sender TEXT',
         'ALTER TABLE app_payments ADD COLUMN decided_by TEXT', 'ALTER TABLE app_payments ADD COLUMN decided_at TEXT', 'ALTER TABLE app_payments ADD COLUMN note TEXT',
     ];
@@ -43,17 +44,21 @@ final class TursoUserStore implements UserStore
         // Les comptes expirés sont supprimés (définitivement) avant chaque lecture, dans le même aller-retour.
         $r = $this->run([
             ['DELETE FROM app_users WHERE expires_at IS NOT NULL AND expires_at <= ?', [gmdate('Y-m-d H:i:s')]],
-            ['SELECT username, password_hash, role, created_at, created_by, expires_at FROM app_users ORDER BY username_lc', []],
+            ['SELECT username, password_hash, role, created_at, created_by, expires_at, pages FROM app_users ORDER BY username_lc', []],
         ]);
         if ($r[0]['affected'] > 0) { error_log('[pharmaco][users] ' . $r[0]['affected'] . ' compte(s) limité(s) expiré(s) supprimé(s)'); }
-        return array_map(static fn(array $x) => ['username' => $x[0], 'hash' => $x[1], 'role' => $x[2], 'created_at' => $x[3], 'created_by' => $x[4], 'expires_at' => ($x[5] ?? '') === '' ? null : $x[5]], $r[1]['rows']);
+        return array_map(static fn(array $x) => ['username' => $x[0], 'hash' => $x[1], 'role' => $x[2], 'created_at' => $x[3], 'created_by' => $x[4], 'expires_at' => ($x[5] ?? '') === '' ? null : $x[5], 'pages' => $x[6] ?? null], $r[1]['rows']);
     }
 
-    public function create(string $username, string $hash, string $role, string $createdBy, ?string $expiresAt = null, ?string $createdAt = null): void {
+    public function create(string $username, string $hash, string $role, string $createdBy, ?string $expiresAt = null, ?string $createdAt = null, ?string $pages = null): void {
         $this->run([[
-            'INSERT INTO app_users (username, username_lc, password_hash, role, created_at, created_by, expires_at) VALUES (?,?,?,?,?,?,?)',
-            [$username, mb_strtolower($username, 'UTF-8'), $hash, $role, $createdAt ?? gmdate('Y-m-d H:i:s'), $createdBy, $expiresAt],
+            'INSERT INTO app_users (username, username_lc, password_hash, role, created_at, created_by, expires_at, pages) VALUES (?,?,?,?,?,?,?,?)',
+            [$username, mb_strtolower($username, 'UTF-8'), $hash, $role, $createdAt ?? gmdate('Y-m-d H:i:s'), $createdBy, $expiresAt, $pages],
         ]]);
+    }
+
+    public function setPages(string $username, ?string $pages): bool {
+        return $this->run([['UPDATE app_users SET pages = ? WHERE username_lc = ?', [$pages, mb_strtolower($username, 'UTF-8')]]])[0]['affected'] > 0;
     }
 
     public function delete(string $username): bool {

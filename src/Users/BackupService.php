@@ -45,7 +45,7 @@ final class BackupService
         foreach ($d['users'] as $u) {
             if (!is_array($u) || !is_string($u['username'] ?? null) || !preg_match('/^[A-Za-z0-9._-]{3,40}$/', $u['username'])
                 || !in_array($u['role'] ?? '', Auth::ROLES, true) || !is_string($u['hash'] ?? null) || !preg_match('/^\$(2y|2a|2b|argon2i|argon2id)\$/', $u['hash'])
-                || (($u['expires_at'] ?? null) !== null && !$dt($u['expires_at'])) || !$dt($u['created_at'] ?? null)) { $r['error'] = 'Fichier invalide : compte mal formé.'; return $r; }
+                || (($u['expires_at'] ?? null) !== null && !$dt($u['expires_at'])) || !\Pharmaco\Auth\Pages::validStored($u['pages'] ?? null) || !$dt($u['created_at'] ?? null)) { $r['error'] = 'Fichier invalide : compte mal formé.'; return $r; }
             $users[] = $u;
         }
         foreach ($d['subscriptions'] as $k => $v) {
@@ -66,7 +66,7 @@ final class BackupService
             foreach ($users as $u) {
                 if (isset($have[mb_strtolower($u['username'], 'UTF-8')])) { $r['skipped']++; continue; }
                 if (($u['expires_at'] ?? null) !== null && $u['expires_at'] <= gmdate('Y-m-d H:i:s')) { $r['skipped']++; continue; }      // compte limité déjà expiré
-                $st->create($u['username'], $u['hash'], $u['role'], (string) ($u['created_by'] ?? ''), $u['expires_at'] ?? null, $u['created_at']); $r['users']++;
+                $st->create($u['username'], $u['hash'], $u['role'], (string) ($u['created_by'] ?? ''), $u['expires_at'] ?? null, $u['created_at'], $u['pages'] ?? null); $r['users']++;
             }
             foreach ($subs as $k => $v) { $st->setSubscriptionMax($k, $v); $r['subscriptions']++; }
             foreach ($pays as $p) { if ($st->restorePayment($p)) { $r['payments']++; } else { $r['skipped']++; } }

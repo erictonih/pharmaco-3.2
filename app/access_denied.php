@@ -43,7 +43,9 @@
   <h1>Page non autorisée</h1>
   <p>Votre rôle <strong><?= htmlspecialchars($_SESSION['role'] ?? 'inconnu') ?></strong>
      ne dispose pas des droits nécessaires pour accéder à cette section.</p>
-  <a href="index.php" class="btn">← Tableau de bord</a>
+  <p>Un abonnement donne accès à tous les modules.</p>
+  <a href="paiement.php" class="btn">S'abonner</a>
+  <a href="index.php" class="btn-ghost">← Tableau de bord</a>
   <a href="javascript:history.back()" class="btn-ghost">Retour</a>
 </div>
 </body>

@@ -9,9 +9,12 @@ namespace Pharmaco\Users;
 interface UserStore
 {
     /** Supprime d'abord les comptes expirés, puis renvoie les comptes restants.
-     *  @return list<array{username:string,hash:string,role:string,created_at:string,created_by:string,expires_at:?string}> */
+     *  @return list<array{username:string,hash:string,role:string,created_at:string,created_by:string,expires_at:?string,pages:?string}> */
     public function all(): array;
-    public function create(string $username, string $hash, string $role, string $createdBy, ?string $expiresAt = null, ?string $createdAt = null): void;
+    /** $pages : pages attribuées (« situation,carte »), null = accès par défaut du rôle. */
+    public function create(string $username, string $hash, string $role, string $createdBy, ?string $expiresAt = null, ?string $createdAt = null, ?string $pages = null): void;
+    /** Modifie les pages attribuées. @return bool true si le compte existe */
+    public function setPages(string $username, ?string $pages): bool;
     /** @return bool true si un compte a été supprimé */
     public function delete(string $username): bool;
     /** Test d'écriture/lecture réel sur le stockage (diagnostic de persistance).

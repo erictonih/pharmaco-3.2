@@ -3,7 +3,7 @@ require __DIR__ . '/../src/bootstrap.php';
 use Pharmaco\Auth\Auth;
 use Pharmaco\Billing\PaymentService as P;
 use Pharmaco\Users\UserService;
-Auth::requireLogin('billing');                         // accessible au VIP même sans abonnement actif
+Auth::requireLogin('billing');                         // accessible à tout compte connecté (abonnement ouvert à tous les utilisateurs)
 
 $me = (string) Auth::user(); $error = null; $ok = null;
 if (($_GET['poll'] ?? '') === '1') { header('Content-Type: application/json'); header('Cache-Control: no-store'); echo json_encode(['active' => P::isActive($me)]); exit(); }
@@ -14,7 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 if (($_GET['ok'] ?? '') === 'sent') { $ok = 'Référence enregistrée. Votre paiement est en attente de validation par l’administrateur.'; }
 $st = P::status($me);
-$page_title = 'Abonnement VIP'; $active_page = 'paiement';
+$page_title = 'Abonnement'; $active_page = 'paiement';
 include __DIR__ . '/_layout.php';
 $fmt = fn($n) => number_format((int) $n, 0, ',', ' ');
 $stLbl = ['submitted' => 'En attente de validation', 'confirmed' => 'Validé', 'rejected' => 'Rejeté'];
@@ -24,7 +24,7 @@ $stLbl = ['submitted' => 'En attente de validation', 'confirmed' => 'Validé', '
 <?php if ($st['error']): ?><div class="dv-alert dv-alert-error"><?= h($st['error']) ?></div><?php endif; ?>
 
 <div class="dv-card" style="max-width:600px;margin:0 auto 16px;padding:24px">
-  <h2 style="margin-top:0"><i class="bi bi-star-fill" style="color:#f59e0b"></i> Module VIP — paiement par MVola</h2>
+  <h2 style="margin-top:0"><i class="bi bi-star-fill" style="color:#f59e0b"></i> Abonnement — paiement par MVola</h2>
   <?php if ($st['active']): ?><p>Abonnement actif jusqu’au <b><?= h(UserService::localTime($st['until'])) ?></b> (heure de Madagascar). <a href="index.php">Aller à l’accueil</a></p><?php endif; ?>
 
 <?php if ($st['waiting']): ?>

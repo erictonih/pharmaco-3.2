@@ -47,3 +47,10 @@ Module d'analyse clinique **descriptive** (surveillance, jamais diagnostique), a
 - **Filtres uniformes** : période (date de notification), région, district, statut, tranche d'âge, sexe.
 - **Confidentialité** : signes génitaux/anaux réservés aux rôles Super Admin et Analyste, jamais cartographiés ; aucun texte libre ni donnée nominative en sortie ; exports CSV (par section) et PDF avec filtres, date, avertissement, **journalisés** (`[pharmaco][export]` dans les logs Vercel).
 - **Tests** : `tests/sympt_test.sh` (recalcul indépendant Python, 4 scénarios) et `tests/sympt_http_test.sh` (rôles, restrictions, exports).
+
+## Pages attribuables, abonnement ouvert, taux d'attaque
+
+- **Pages par utilisateur** : à la création d'un compte (et via « Modifier » dans la liste), le Super Admin coche les pages accessibles (analyse, carte, symptômes, alertes ; modules payants Point de situation et SitRep). Le tableau de bord est toujours accessible ; les pages d'administration restent réservées au Super Admin. Les pages sont stockées dans la colonne `pages` de `app_users` (migration automatique) et incluses dans les sauvegardes. Un compte sans valeur (créé avant cette version) garde l'accès par défaut de son rôle (pages d'analyse non payantes).
+- **Abonnement ouvert à tous** : tout compte connecté (hors Super Admin) voit « S'abonner » dans le menu ; après validation du virement MVola par le Super Admin, l'abonnement actif ouvre **tous les modules** quel que soit le rôle ou les cases cochées. Un compte du rôle VIP sans abonnement reste redirigé vers le paiement.
+- **Taux d'attaque** (page Analyse épidémiologique, section 3) : cas ÷ population du district × 100 000, IC95 % de Byar. Populations dans `config/district_population.json` (modifiable). Les noms de districts du Sheet (casse, « I/II », variantes) sont rattachés à cette liste ; les cas non rattachés sont comptés à part. Base de cas au choix : confirmés (défaut), confirmés + probables, tous.
+- Tests : `tests/pages_test.sh`, `tests/ar_test.sh` (recalcul indépendant Python).

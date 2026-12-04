@@ -94,31 +94,50 @@ final class Auth
     public static function can(string ...$roles): bool { return in_array(self::role(), $roles, true); }
 
     /**
-     * Zones : 'std' (défaut : pages d'analyse) et 'home' (accueil) : tous les rôles ; 'premium' (module payant) : Super Admin et VIP ;
-     * 'billing' (page de paiement) : VIP et Super Admin. Un VIP n'accède à rien d'autre que 'billing' sans abonnement actif.
+     * Zones : 'home' (accueil) et 'billing' (page d'abonnement) : tout compte connecté ; 'std' / 'premium' : voir canPage().
+     * Conservé pour compatibilité des appels existants.
      */
-    public static function allows(string $zone): bool {
+    public static function allows(string $zone): bool { return self::session() !== null; }
+
+    /**
+     * Accès à une page d'analyse (clé du catalogue Pages) :
+     *  - Super Admin : tout ; accueil : tout compte connecté ;
+     *  - abonnement actif (tout rôle) : tous les modules ;
+     *  - compte VIP sans abonnement : rien (redirigé vers le paiement) ;
+     *  - sinon : pages cochées par le Super Admin (par défaut : pages d'analyse non payantes ; un module payant n'est
+     *    accessible sans abonnement que s'il a été explicitement attribué).
+     */
+    public static function canPage(string $page): bool {
         $r = self::role();
-        return match ($zone) {
-            'billing' => $r === 'VIP' || $r === 'Super Admin',
-            'premium' => $r === 'VIP' || $r === 'Super Admin',
-            default => true,            // accueil et pages d'analyse : tous les rôles (un VIP doit en plus avoir un abonnement actif)
-        };
+        if ($r === 'Super Admin') { return true; }
+        $u = (string) self::user();
+        if (\Pharmaco\Billing\PaymentService::isActive($u)) { return true; }
+        if ($r === 'VIP') { return false; }
+        if ($page === 'index') { return true; }
+        if (!isset(Pages::CATALOG[$page])) { return false; }
+        $granted = \Pharmaco\Users\UserService::profile($u)['pages'] ?? null;
+        return in_array($page, $granted ?? Pages::defaults(), true);
     }
 
     public static function requireLogin(string $zone = 'std'): void {
-        if (!self::session() || !\Pharmaco\Users\UserService::stillValid((string) self::user())) {
+        $prof = null;
+        if (!self::session() || !($prof = \Pharmaco\Users\UserService::profile((string) self::user()))['ok']) {
             if (self::session()) { self::logout(); }          // compte supprimé : session révoquée
             header('Location: /Login.php'); exit();
         }
-        if (!self::allows($zone)) { http_response_code(403); header('Location: /access_denied.php'); exit(); }
-        // Compte VIP sans abonnement actif : toujours redirigé vers la page de paiement.
-        if (self::role() === 'VIP' && $zone !== 'billing' && !\Pharmaco\Billing\PaymentService::isActive((string) self::user())) {
-            header('Location: /paiement.php'); exit();
+        if ($zone === 'billing') { return; }                  // abonnement : tout compte connecté
+        if ($zone === 'role') {                                // pages réservées à un rôle : contrôle par rôle (appelant) ; VIP sans abonnement → paiement
+            if (self::role() === 'VIP' && !\Pharmaco\Billing\PaymentService::isActive((string) self::user())) { header('Location: /paiement.php'); exit(); }
+            return;
+        }
+        $page = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''), '.php');
+        if (!self::canPage($page)) {
+            if (self::role() === 'VIP') { header('Location: /paiement.php'); exit(); }   // VIP sans abonnement actif
+            http_response_code(403); header('Location: /access_denied.php'); exit();
         }
     }
     public static function requireRole(string ...$roles): void {
-        self::requireLogin();
+        self::requireLogin('role');
         if (!self::can(...$roles)) { http_response_code(403); header('Location: /access_denied.php'); exit(); }
     }
 

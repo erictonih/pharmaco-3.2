@@ -16,11 +16,10 @@ $nav = [
     'sitrep'    => ['sitrep.php',    'bi-file-earmark-word', 'SitRep hebdo (PDF / Word) ★'],
     'alertes'   => ['alertes.php',   'bi-exclamation-triangle', 'Alertes & qualité des données'],
 ];
-$zones = ['index' => 'home', 'situation' => 'std', 'carte' => 'std', 'alertes' => 'std', 'symptomes' => 'std', 'rapport' => 'premium', 'sitrep' => 'premium'];
-$nav = array_filter($nav, fn($k) => Auth::allows($zones[$k] ?? 'std'), ARRAY_FILTER_USE_KEY);
-if (Auth::can('VIP')) {
-    if (!\Pharmaco\Billing\PaymentService::isActive((string) Auth::user())) { $nav = []; }          // sans abonnement : seul le paiement est accessible
-    $nav['paiement'] = ['paiement.php', 'bi-star', 'Abonnement VIP'];
+$nav = array_filter($nav, fn($k) => Auth::canPage($k), ARRAY_FILTER_USE_KEY);
+if (!Auth::can('Super Admin')) {                                   // tout compte peut souscrire un abonnement
+    $subActive = \Pharmaco\Billing\PaymentService::isActive((string) Auth::user());
+    $nav['paiement'] = ['paiement.php', $subActive ? 'bi-patch-check' : 'bi-star', $subActive ? 'Mon abonnement' : 'S\'abonner'];
 }
 $admin_nav = [];
 if (Auth::can('Super Admin')) {

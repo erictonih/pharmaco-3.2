@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Pharmaco\Users;
 
-use Pharmaco\Auth\Auth;
+use Pharmaco\Auth\{Auth, Pages};
 
 /**
  * Gestion des comptes : fusionne la base de données (Turso) et les comptes « de secours » de APP_USERS_JSON.
@@ -76,7 +76,7 @@ final class UserService
     }
 
     /** @return string|null message d'erreur */
-    public static function create(string $actor, string $username, string $role, string $password, string $confirm, string $type = 'permanent', string $expiresLocal = ''): ?string {
+    public static function create(string $actor, string $username, string $role, string $password, string $confirm, string $type = 'permanent', string $expiresLocal = '', ?array $pages = null): ?string {
         if ($e = self::validate($username, $role, $password, $confirm)) { return $e; }
         [$expires, $e] = self::expiryUtc($type, $expiresLocal);
         if ($e) { return $e; }
@@ -85,13 +85,13 @@ final class UserService
         $all = self::listAll();
         if ($all['error']) { return $all['error']; }
         foreach ($all['users'] as $u) { if (strcasecmp($u['username'], $username) === 0) { return 'Cet identifiant existe déjà.'; } }
-        try { $store->create($username, password_hash($password, PASSWORD_DEFAULT), $role, $actor, $expires); }
+        try { $store->create($username, password_hash($password, PASSWORD_DEFAULT), $role, $actor, $expires, null, $pages === null ? null : Pages::serialize($pages)); }
         catch (\Throwable $e) { error_log('[pharmaco][users] création : ' . $e->getMessage()); return 'Création impossible (identifiant déjà utilisé ou base indisponible).'; }
         // Relecture : on ne confirme la création que si le compte est réellement retrouvé dans le stockage persistant.
         $found = false;
         try { foreach ($store->all() as $u) { if (strcasecmp($u['username'], $username) === 0) { $found = true; } } } catch (\Throwable $e) { error_log('[pharmaco][users] relecture : ' . $e->getMessage()); }
         if (!$found) { error_log("[pharmaco][users] ALERTE : compte « $username » non retrouvé après écriture"); return 'Le compte n’a pas été enregistré durablement dans la base : réessayez ou lancez le test de persistance.'; }
-        error_log("[pharmaco][users] $actor a créé le compte « $username » ($role" . ($expires ? ", expire $expires UTC" : ', permanent') . ')');
+        error_log("[pharmaco][users] $actor a créé le compte « $username » ($role" . ($expires ? ", expire $expires UTC" : ', permanent') . ($pages === null ? '' : ', pages : ' . (Pages::serialize($pages) ?: 'accueil seul')) . ')');
         return null;
     }
 
@@ -120,21 +120,44 @@ final class UserService
 
     private static function cacheFile(string $u): string { return cache_dir() . '/uv_' . md5(mb_strtolower($u, 'UTF-8')) . '.json'; }
 
-    /**
-     * Révocation : un compte supprimé perd son accès en ≤ 30 s (contrôle mis en cache par instance).
-     * Si la base est injoignable, on ne coupe pas les sessions valides (disponibilité).
-     */
-    public static function stillValid(string $username): bool {
-        if (isset(Auth::envUsers()[mb_strtolower($username, 'UTF-8')])) { return true; }
+    /** @return string|null message d'erreur */
+    public static function setPages(string $actor, string $username, array $pages): ?string {
         $store = self::store();
-        if (!$store) { return true; }
+        if (!$store) { return 'Base de données des utilisateurs non configurée.'; }
+        $all = self::listAll();
+        if ($all['error']) { return $all['error']; }
+        $target = null; foreach ($all['users'] as $u) { if (strcasecmp($u['username'], $username) === 0) { $target = $u; } }
+        if (!$target) { return 'Utilisateur introuvable.'; }
+        if ($target['source'] === 'env') { return 'Ce compte est défini dans la configuration du serveur (APP_USERS_JSON) : ses pages ne sont pas modifiables ici.'; }
+        if ($target['role'] === 'Super Admin') { return 'Un Super Admin a accès à toutes les pages.'; }
+        try { $ok = $store->setPages($username, Pages::serialize($pages)); }
+        catch (\Throwable $e) { error_log('[pharmaco][users] pages : ' . $e->getMessage()); return 'Modification impossible (base indisponible).'; }
+        @unlink(self::cacheFile($username));
+        if (!$ok) { return 'Utilisateur introuvable.'; }
+        error_log("[pharmaco][users] $actor a fixé les pages de « $username » : " . (Pages::serialize($pages) ?: 'accueil seul'));
+        return null;
+    }
+
+    /**
+     * Profil d'accès d'un compte : existence (révocation) et pages attribuées (null = défaut du rôle).
+     * Mis en cache 30 s par instance. Base injoignable : on ne coupe pas les sessions valides (disponibilité).
+     * @return array{ok:bool,pages:?list<string>}
+     */
+    public static function profile(string $username): array {
+        if (isset(Auth::envUsers()[mb_strtolower($username, 'UTF-8')])) { return ['ok' => true, 'pages' => null]; }
+        $store = self::store();
+        if (!$store) { return ['ok' => true, 'pages' => null]; }
         $f = self::cacheFile($username);
         $c = is_file($f) ? json_decode((string) file_get_contents($f), true) : null;
-        if (is_array($c) && (time() - (int) ($c['t'] ?? 0)) < 30) { return (bool) $c['ok']; }
+        if (is_array($c) && (time() - (int) ($c['t'] ?? 0)) < 30) { return ['ok' => (bool) $c['ok'], 'pages' => array_key_exists('pages', $c) ? $c['pages'] : null]; }
         $r = self::listAll();
-        if ($r['error']) { return true; }
-        $ok = false; foreach ($r['users'] as $u) { if (strcasecmp($u['username'], $username) === 0) { $ok = true; } }
-        @file_put_contents($f, json_encode(['t' => time(), 'ok' => $ok]), LOCK_EX);
-        return $ok;
+        if ($r['error']) { return ['ok' => true, 'pages' => is_array($c) && array_key_exists('pages', $c) ? $c['pages'] : null]; }
+        $ok = false; $pages = null;
+        foreach ($r['users'] as $u) { if (strcasecmp($u['username'], $username) === 0) { $ok = true; $pages = Pages::parse($u['pages'] ?? null); } }
+        @file_put_contents($f, json_encode(['t' => time(), 'ok' => $ok, 'pages' => $pages]), LOCK_EX);
+        return ['ok' => $ok, 'pages' => $pages];
     }
+
+    /** Révocation : un compte supprimé perd son accès en ≤ 30 s. */
+    public static function stillValid(string $username): bool { return self::profile($username)['ok']; }
 }

@@ -13,13 +13,19 @@ final class FileUserStore implements UserStore
     public function all(): array {
         $now = gmdate('Y-m-d H:i:s'); $d = array_values(array_filter($this->read(), fn($u) => empty($u['expires_at']) || $u['expires_at'] > $now));
         if (count($d) !== count($this->read())) { $this->write($d); }
-        usort($d, fn($a, $b) => strcasecmp($a['username'], $b['username'])); return array_map(fn($u) => $u + ['expires_at' => null], $d); }
+        usort($d, fn($a, $b) => strcasecmp($a['username'], $b['username'])); return array_map(fn($u) => $u + ['expires_at' => null, 'pages' => null], $d); }
 
-    public function create(string $username, string $hash, string $role, string $createdBy, ?string $expiresAt = null, ?string $createdAt = null): void {
+    public function create(string $username, string $hash, string $role, string $createdBy, ?string $expiresAt = null, ?string $createdAt = null, ?string $pages = null): void {
         $d = $this->read();
         foreach ($d as $u) { if (strcasecmp($u['username'], $username) === 0) { throw new \RuntimeException('UNIQUE constraint failed'); } }
-        $d[] = ['username' => $username, 'hash' => $hash, 'role' => $role, 'created_at' => $createdAt ?? gmdate('Y-m-d H:i:s'), 'created_by' => $createdBy, 'expires_at' => $expiresAt];
+        $d[] = ['username' => $username, 'hash' => $hash, 'role' => $role, 'created_at' => $createdAt ?? gmdate('Y-m-d H:i:s'), 'created_by' => $createdBy, 'expires_at' => $expiresAt, 'pages' => $pages];
         $this->write($d);
+    }
+
+    public function setPages(string $username, ?string $pages): bool {
+        $d = $this->read(); $hit = false;
+        foreach ($d as &$u) { if (strcasecmp($u['username'], $username) === 0) { $u['pages'] = $pages; $hit = true; } }
+        unset($u); if ($hit) { $this->write($d); } return $hit;
     }
 
     public function delete(string $username): bool {

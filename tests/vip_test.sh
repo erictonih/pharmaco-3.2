@@ -16,7 +16,7 @@ login(){ J=$1; rm -f $J; T=$(curl -s -c $J -b $J $B/Login.php | grep -o 'name="c
 csrf(){ curl -s -b $1 $B/$2 | grep -o 'name="csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//'; }
 sql(){ php -r '$d=new PDO("sqlite:/tmp/fake_turso.db");'"$1"; }
 login /tmp/ja.txt root RootPassword123 >/dev/null; TA=$(csrf /tmp/ja.txt utilisateurs.php)
-mk(){ curl -s -o /dev/null -b /tmp/ja.txt -d "csrf=$TA&action=create&username=$1&role=$2&password=$PW&confirm=$PW" $B/utilisateurs.php; }
+mk(){ curl -s -o /dev/null -b /tmp/ja.txt -d "csrf=$TA&action=create&username=$1&role=$2&password=$PW&confirm=$PW&pages[]=situation&pages[]=carte&pages[]=symptomes&pages[]=alertes" $B/utilisateurs.php; }
 mk vip1 VIP; mk vip2 VIP; mk ana1 Analyste; mk vis1 Visualiseur
 chk "création d un compte VIP" "$(curl -s -b /tmp/ja.txt $B/utilisateurs.php | grep -c '<strong>vip1</strong>')" 1
 chk "connexion VIP" "$(login /tmp/jv.txt vip1 $PW)" 302
@@ -68,7 +68,7 @@ chk "abonnement expiré : retour au paiement" "$(loc -b /tmp/jv.txt $B/sitrep.ph
 login /tmp/jw.txt vis1 $PW >/dev/null
 chk "Analyste : sitrep réservé" "$(loc -b /tmp/jn.txt $B/sitrep.php)" "302 /access_denied.php"
 chk "Visualiseur : point de situation réservé" "$(loc -b /tmp/jw.txt $B/rapport.php)" "302 /access_denied.php"
-chk "Analyste : paiement interdit" "$(loc -b /tmp/jn.txt $B/paiement.php)" "302 /access_denied.php"
+chk "Analyste : paiement ouvert (abonnement ouvert à tous)" "$(code -b /tmp/jn.txt $B/paiement.php)" 200
 chk "Analyste : accueil et analyses ouverts" "$(code -b /tmp/jn.txt $B/index.php)$(code -b /tmp/jn.txt $B/situation.php)" 200200
 chk "Super Admin : sitrep ouvert sans abonnement" "$(code -b /tmp/ja.txt $B/sitrep.php)" 200
 chk "liste admin : abonnement VIP affiché" "$(curl -s -b /tmp/ja.txt $B/utilisateurs.php | grep -c 'Aucun abonnement actif')" 2
