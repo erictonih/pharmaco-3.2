@@ -1,0 +1,18 @@
+services:
+  app:
+    build: .
+    container_name: pharmaco
+    ports:
+      - "8080:8080"
+    environment:
+      APP_ENV: local
+      APP_SECRET: "localdevsecret0123456789abcdef0123456789"
+      APP_USERS_JSON: '[{"username":"admin","hash":"$$2y$$10$$xfBmWVsbYhfQUT.UF0Zhi.E5DFulH5Od7VFLhdLAdTXJ1m6vnNHdW","role":"Super Admin"}]'
+      SHEETS_FIXTURE: /var/www/html/tests/fixtures/mpox_synthetic.json
+      SHEETS_CACHE_TTL: "300"
+      MPOX_SHEET_ID: "1DUmH_kDYnpUyfPXiHBO8YyWtcXZlsl6jREHMoFLxMVw"
+      MPOX_SHEET_TAB: BDD
+      CARTO_API_KEY: ""
+    volumes:
+      - .:/var/www/html
+    restart: unless-stopped
