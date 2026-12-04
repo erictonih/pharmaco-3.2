@@ -129,10 +129,10 @@ $tabs = ['overview' => 'Vue d\'ensemble', 'frequency' => 'Fréquence', 'assoc' =
 </section>
 
 <section class="sy-sec" id="sy-assoc"><div class="sy-head"><h3 class="dv-section-title">3. Associations de signes</h3><?= sy_export('assoc', $self) ?></div>
-  <p class="muted">Co-occurrence descriptive (aucune causalité). Indice de Jaccard = (A et B) / (A ou B).</p>
-  <div class="dv-card" style="overflow:auto"><table class="sy-tbl"><thead><tr><th>Signe A</th><th>Signe B</th><th>A et B (% des dossiers avec description)</th><th>Jaccard</th><th>B si A</th></tr></thead><tbody>
-  <?php foreach ($res['assoc']['pairs'] as $p): ?><tr><td><?= h($p['a']) ?></td><td><?= h($p['b']) ?></td><td><?= sy_cell($p['cell']) ?></td><td class="num"><?= fr($p['jaccard'], 2) ?></td><td><?= sy_cell($p['b_given_a']) ?></td></tr><?php endforeach; ?>
-  <?php if (!$res['assoc']['pairs']): ?><tr><td colspan="5" class="muted">Aucune paire avec au moins <?= SymptomAnalytics::MIN_CELL ?> dossiers.</td></tr><?php endif; ?></tbody></table></div>
+  <p class="muted">Co-occurrence descriptive (aucune causalité). Indice de Jaccard = (A et B) / (A ou B). Odds ratio (OR) et p-value (test exact de Fisher) calculés sur les mêmes tableaux 2×2.</p>
+  <div class="dv-card" style="overflow:auto"><table class="sy-tbl"><thead><tr><th>Signe A</th><th>Signe B</th><th>A et B (% des dossiers avec description)</th><th>Jaccard</th><th>B si A</th><th>Odds Ratio</th><th>IC95 % OR</th><th>P-value</th></tr></thead><tbody>
+  <?php foreach ($res['assoc']['pairs'] as $p): ?><tr><td><?= h($p['a']) ?></td><td><?= h($p['b']) ?></td><td><?= sy_cell($p['cell']) ?></td><td class="num"><?= fr($p['jaccard'], 2) ?></td><td><?= sy_cell($p['b_given_a']) ?></td><td class="num"><?= is_numeric($p['or']) ? fr($p['or'], 2) : '∞' ?></td><td class="num"><?= (is_numeric($p['or_lo']) && is_numeric($p['or_hi'])) ? fr($p['or_lo'], 2) . ' – ' . fr($p['or_hi'], 2) : '—' ?></td><td class="num"><?= is_numeric($p['p_value']) ? fr($p['p_value'], 4) : '—' ?></td></tr><?php endforeach; ?>
+  <?php if (!$res['assoc']['pairs']): ?><tr><td colspan="8" class="muted">Aucune paire avec au moins <?= SymptomAnalytics::MIN_CELL ?> dossiers.</td></tr><?php endif; ?></tbody></table></div>
   <div class="dv-card" style="margin-top:16px"><div class="dv-card-header">Profils cliniques les plus fréquents <span class="muted">(combinaisons parmi : <?= h(implode(', ', $res['assoc']['profile_basis'])) ?>)</span></div>
     <table class="sy-tbl"><tbody><?php foreach ($res['assoc']['profiles'] as $p): ?><tr><td><?= h(implode(' + ', $p['signs'])) ?></td><td><?= sy_cell($p['cell']) ?></td></tr><?php endforeach; ?>
     <?php if (!$res['assoc']['profiles']): ?><tr><td class="muted">Aucun profil avec au moins <?= SymptomAnalytics::MIN_CELL ?> dossiers.</td></tr><?php endif; ?></tbody></table></div>

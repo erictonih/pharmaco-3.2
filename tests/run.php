@@ -78,6 +78,18 @@ $f = $ds->filter(['district' => 'Mahajanga I']);
 t('filtre district', count(array_filter($f->cases, fn($c) => $c['district'] !== 'Mahajanga I')), 0);
 t('filtre période', count($ds->filter(['from' => '2026-03-25'])->cases) > 0, true);
 
+echo "Statistiques symptômes (OR / p-value)\n";
+$or30 = SymptomAnalytics::oddsRatio(30, 20, 15, 35);
+$resA = (new SymptomAnalytics($ds))->build('eruption');
+t('oddsRatio(30,20,15,35) = 3,5', round($or30['or'], 2), 3.5);
+t('IC95 % OR(30,20,15,35) ≈ 1,53', round($or30['lo'], 2), 1.53);
+t('IC95 % OR(30,20,15,35) ≈ 8,01', round($or30['hi'], 2), 8.01);
+t('fisher2x2 : association parfaite -> p ≈ 0', SymptomAnalytics::fisher2x2(10, 0, 0, 90) < 0.001, true);
+t('fisher2x2 : pas d’association -> p > 0,05', SymptomAnalytics::fisher2x2(2, 8, 8, 82) > 0.05, true);
+t('fisher2x2 : dégénéré -> 1', SymptomAnalytics::fisher2x2(10, 0, 0, 0), 1.0);
+t('assoc : paire expose OR / IC95 / p-value', array_key_exists('or', $resA['assoc']['pairs'][0]) && array_key_exists('or_lo', $resA['assoc']['pairs'][0]) && array_key_exists('or_hi', $resA['assoc']['pairs'][0]) && array_key_exists('p_value', $resA['assoc']['pairs'][0]), true);
+t('export CSV : en-tête section assoc (OR / p-value)', str_contains(SymptomReportExport::csv($resA, 'assoc', [], 'eric'), 'Odds Ratio') && str_contains(SymptomReportExport::csv($resA, 'assoc', [], 'eric'), 'IC95 % OR') && str_contains(SymptomReportExport::csv($resA, 'assoc', [], 'eric'), 'P-value'), true);
+
 echo "Export CSV\n";
 $resS = (new SymptomAnalytics($ds))->build('eruption');
 t('export CSV : section inconnue = chaîne vide', SymptomReportExport::csv($resS, 'inconnue', [], 'eric'), '');

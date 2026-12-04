@@ -25,8 +25,8 @@ final class SymptomReportExport
                 foreach ($res['frequency'] as $f) { $w([$f['label'], $f['cat'], $c($f['cell']), $f['cell']['n'] ?? '', $p($f['cell']), $ci($f['cell']), $f['explicit_absent']]); }
                 break;
             case 'assoc':
-                $w(['Signe A', 'Signe B', 'n (A et B)', 'Dénominateur', '%', 'IC95%', 'Jaccard']);
-                foreach ($res['assoc']['pairs'] as $a) { $w([$a['a'], $a['b'], $c($a['cell']), $a['cell']['n'] ?? '', $p($a['cell']), $ci($a['cell']), str_replace('.', ',', (string) $a['jaccard'])]); }
+                $w(['Signe A', 'Signe B', 'n (A et B)', 'Dénominateur', '%', 'IC95%', 'Jaccard', 'Odds Ratio', 'IC95 % OR', 'P-value']);
+                foreach ($res['assoc']['pairs'] as $a) { $w([$a['a'], $a['b'], $c($a['cell']), $a['cell']['n'] ?? '', $p($a['cell']), $ci($a['cell']), str_replace('.', ',', (string) $a['jaccard']), is_numeric($a['or']) ? str_replace('.', ',', (string) $a['or']) : '', (is_numeric($a['or_lo']) && is_numeric($a['or_hi'])) ? str_replace('.', ',', (string) $a['or_lo'] . ' – ' . (string) $a['or_hi']) : '', is_numeric($a['p_value']) ? str_replace('.', ',', (string) $a['p_value']) : '']); }
                 break;
             case 'chrono':
                 $w(['Délai', 'n valides', 'Manquants', 'Négatifs exclus', '> ' . SymptomAnalytics::MAX_DELAY . ' j exclus', 'Médiane', 'Q1', 'Q3', 'Min', 'Max']);

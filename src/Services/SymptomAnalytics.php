@@ -48,6 +48,41 @@ final class SymptomAnalytics
         return ['k' => $k, 'n' => $n, 'pct' => round($k / $n * 100, 1), 'lo' => $w[0], 'hi' => $w[1], 'sup' => false];
     }
 
+    /** Probabilité hypergériale P(X = x) pour un tableau 2×2 : P = C(r1, x) * C(n−r1, c1−x) / C(n, c1). Marges : r1 = ligne 1, c1 = colonne 1. */
+    private static function fisherProb(int $n, int $r1, int $c1, int $x): float {
+        $r2 = $n - $r1; $c2 = $n - $c1;
+        if ($x < max(0, $c1 - $c2) || $x > min($r1, $c1)) { return 0.0; }
+        return (self::comb($r1, $x) * self::comb($r2, $c1 - $x)) / self::comb($n, $c1);
+    }
+    private static function comb(int $n, int $k): float {
+        if ($k < 0 || $k > $n) { return 0.0; }
+        if ($k > $n - $k) { $k = $n - $k; }
+        $r = 1.0;
+        for ($i = 1; $i <= $k; $i++) { $r = $r * ($n - $k + $i) / $i; }
+        return $r;
+    }
+    /** Test exact de Fisher (2×2, row-major : [n11 n12 ; n21 n22]) : p-value deux-côté = somme des probabilités ≤ probabilité observée. */
+    public static function fisher2x2(int $n11, int $n12, int $n21, int $n22): float {
+        $n = $n11 + $n12 + $n21 + $n22; $r1 = $n11 + $n12; $c1 = $n11 + $n21;
+        if ($n < 2 || $r1 < 1 || $c1 < 1) { return 1.0; }
+        if ($r1 === $n || $c1 === $n) { return 1.0; }
+        $pObs = self::fisherProb($n, $r1, $c1, $n11);
+        if ($pObs <= 0.0) { return 0.0; }
+        $p = 0.0; $xMin = max(0, $c1 - ($n - $r1)); $xMax = min($r1, $c1);
+        for ($x = $xMin; $x <= $xMax; $x++) { $px = self::fisherProb($n, $r1, $c1, $x); if ($px <= $pObs * (1 + 1e-9)) { $p += $px; } }
+        return min(1.0, $p);
+    }
+    /** Odds ratio (OR) + intervalle de confiance IC95 % (échelle log) pour un tableau 2×2 row-major [n11 n12 ; n21 n22]. */
+    public static function oddsRatio(int $n11, int $n12, int $n21, int $n22): array {
+        $or = ($n11 > 0 && $n12 > 0 && $n21 > 0 && $n22 > 0) ? ($n11 * $n22) / ((float) $n12 * (float) $n21) : INF;
+        $lo = $hi = null;
+        if ($n11 > 0 && $n12 > 0 && $n21 > 0 && $n22 > 0) {
+            $se = sqrt(1 / $n11 + 1 / $n12 + 1 / $n21 + 1 / $n22);
+            $lo = exp(log($or) - 1.959964 * $se); $hi = exp(log($or) + 1.959964 * $se);
+        }
+        return ['or' => $or, 'lo' => $lo, 'hi' => $hi];
+    }
+
     private function allowed(string $id): bool { return $this->canIntimate || empty($this->byId[$id]['intime']); }
     private function ids(callable $pred): array { $o = []; foreach ($this->byId as $id => $s) { if ($this->allowed($id) && $pred($s)) { $o[] = $id; } } return $o; }
     private function countPresent(string $id, array $rows): int { $k = 0; foreach ($rows as $r) { if (isset($r['pres'][$id])) { $k++; } } return $k; }
@@ -112,8 +147,11 @@ final class SymptomAnalytics
                 foreach ($desc as $r) { if (isset($r['pres'][$a], $r['pres'][$b])) { $ab++; } }
                 if ($ab < self::MIN_CELL) { continue; }
                 $union = $freqK[$a] + $freqK[$b] - $ab;
+                $n11 = $ab; $n12 = $freqK[$a] - $ab; $n21 = $freqK[$b] - $ab; $n22 = $nD - $freqK[$a] - $freqK[$b] + $ab;   // tableaux 2×2 : ligne « A présent », colonne « B présent »
+                $or = self::oddsRatio($n11, $n12, $n21, $n22);
                 $pairs[] = ['a' => $this->byId[$a]['label'], 'b' => $this->byId[$b]['label'], 'cell' => self::cell($ab, $nD),
-                            'jaccard' => round($ab / $union, 3), 'b_given_a' => self::cell($ab, $freqK[$a]), 'a_given_b' => self::cell($ab, $freqK[$b]), '_k' => $ab];
+                            'jaccard' => round($ab / $union, 3), 'b_given_a' => self::cell($ab, $freqK[$a]), 'a_given_b' => self::cell($ab, $freqK[$b]),
+                            'or' => $or['or'], 'or_lo' => $or['lo'], 'or_hi' => $or['hi'], 'p_value' => self::fisher2x2($n11, $n12, $n21, $n22), '_k' => $ab];
             }
         }
         usort($pairs, fn($x, $y) => $y['_k'] <=> $x['_k'] ?: strcmp($x['a'] . $x['b'], $y['a'] . $y['b']));
