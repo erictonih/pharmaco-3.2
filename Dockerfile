@@ -6,4 +6,4 @@ COPY --chown=www-data:www-data . /var/www/html
 
 EXPOSE 8080
 
-CMD ["php", "-S", "0.0.0.0:8080", "-t", "public", "router.php"]
+CMD ["php", "-S", "0.0.0.0:8080", "-t", "public", "tools/dev-router.php"]
