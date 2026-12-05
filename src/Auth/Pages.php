@@ -14,6 +14,7 @@ final class Pages
         'situation' => ['Analyse épidémiologique', false],
         'carte'     => ['Carte des districts', false],
         'symptomes' => ['Symptômes & profil clinique', false],
+        'statistiques' => ['Résultats statistiques (OR, p-value)', false],
         'alertes'   => ['Alertes & qualité des données', false],
         'rapport'   => ['Point de situation (PDF / PPT)', true],
         'sitrep'    => ['SitRep hebdo (PDF / Word)', true],

@@ -1,7 +1,7 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
 use Pharmaco\Auth\Auth;
-use Pharmaco\Services\{ServiceFactory, MpoxDataset, SymptomAnalytics};
+use Pharmaco\Services\{ServiceFactory, MpoxDataset, SymptomAnalytics, AssociationService, StatsService};
 Auth::requireLogin();
 
 $ctx = ServiceFactory::context([]);
@@ -21,6 +21,8 @@ if ($ctx['full']) {
     $ds = $f ? $full->filter($f) : $full;
     $svc = new SymptomAnalytics($ds, $canIntimate);
     $res = $svc->build($g('map') ?: 'eruption');
+    $so = isset(AssociationService::OUTCOMES[$g('so')]) ? $g('so') : 'hosp';
+    $stats = AssociationService::compute($svc->statRows(), $svc->statSymptoms(), $so, 'none', 'signs');
     $statusLab = ['confirmed' => 'Confirmé', 'probable' => 'Probable', 'suspect' => 'Suspect', 'negative' => 'Négatif'];
     $flt = array_filter([
         'Période (date de notification)' => ($f['from'] ?? '…') . ' → ' . ($f['to'] ?? '…'), 'Région' => $f['region'] ?? null, 'District' => $f['district'] ?? null,
@@ -34,7 +36,7 @@ if ($res && ($exp === 'csv' || $exp === 'pdflog')) {
     $section = preg_replace('/[^a-z]/', '', $g('section'));
     error_log('[pharmaco][export] ' . json_encode(['module' => 'symptomes', 'format' => $exp === 'csv' ? 'csv' : 'pdf', 'section' => $section, 'user' => Auth::user(), 'role' => Auth::role(), 'filters' => $f, 'intimate' => $canIntimate, 'at' => date('c')], JSON_UNESCAPED_UNICODE));
     if ($exp === 'pdflog') { http_response_code(204); exit; }
-    $csv = SymptomAnalytics::csv($res, $section, $flt, (string) Auth::user());
+    $csv = $section === 'stats' ? AssociationService::csv($stats, $flt, (string) Auth::user()) : SymptomAnalytics::csv($res, $section, $flt, (string) Auth::user());
     if ($csv === '') { http_response_code(400); exit('Section inconnue'); }
     header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="symptomes_' . $section . '_' . date('Ymd') . '.csv"'); header('X-Content-Type-Options: nosniff');
     echo $csv; exit;
@@ -52,7 +54,7 @@ function sy_cell(array $c): string {
 function sy_export(string $section, array $get): string {
     return '<a class="dv-btn dv-btn-outline sy-noexp" href="symptomes.php?' . h(http_build_query(array_merge($get, ['export' => 'csv', 'section' => $section]))) . '"><i class="bi bi-filetype-csv"></i> CSV</a>';
 }
-$tabs = ['overview' => 'Vue d\'ensemble', 'frequency' => 'Fréquence', 'assoc' => 'Associations', 'chrono' => 'Chronologie & délais', 'lesions' => 'Lésions', 'severity' => 'Gravité & complications', 'map' => 'Carte', 'quality' => 'Qualité des données'];
+$tabs = ['overview' => 'Vue d\'ensemble', 'frequency' => 'Fréquence', 'assoc' => 'Associations', 'stats' => 'Odds Ratio & p-value', 'chrono' => 'Chronologie & délais', 'lesions' => 'Lésions', 'severity' => 'Gravité & complications', 'map' => 'Carte', 'quality' => 'Qualité des données'];
 ?>
 <style>
   .sy-tabs{display:flex;gap:4px;flex-wrap:wrap;margin:14px 0}.sy-tabs button{border:1px solid var(--border,#d6dbe3);background:transparent;color:inherit;padding:7px 12px;border-radius:6px;cursor:pointer;font:inherit;font-size:.85rem}
@@ -75,9 +77,10 @@ $tabs = ['overview' => 'Vue d\'ensemble', 'frequency' => 'Fréquence', 'assoc' =
   .sy-bar i.sy-hi{background:#dc2626}.sy-bar i.sy-mid{background:#f97316}.sy-bar i.sy-lo{background:#3b82f6}.sy-bar i.sy-vlo{background:#94a3b8}
   .sy-det{display:block;font-size:.76rem;margin-top:2px}.sy-pct{display:inline-block;min-width:3.4em}
   .sy-sec .dv-section-title{border-left:4px solid #4338ca;padding-left:10px}
+  .sy-or-up td:first-child{border-left:4px solid #dc2626}.sy-or-down td:first-child{border-left:4px solid #16a34a}.sy-or-ns{color:#64748b}.sy-or-up td:nth-child(6),.sy-or-down td:nth-child(6){color:#b91c1c}
   #syMap{height:520px}
 </style>
-<?php if ($res): $self = $f + ($g('map') ? ['map' => $g('map')] : []); $m = $res['meta']; ?>
+<?php if ($res): $self = $f + ($g('map') ? ['map' => $g('map')] : []) + ($g('so') ? ['so' => $so] : []); $m = $res['meta']; ?>
 <form class="dv-card filters" method="get" style="padding:14px">
   <div><label for="from">Du</label><input class="dv-input" type="date" id="from" name="from" value="<?= h($f['from'] ?? '') ?>"></div>
   <div><label for="to">Au</label><input class="dv-input" type="date" id="to" name="to" value="<?= h($f['to'] ?? '') ?>"></div>
@@ -135,6 +138,23 @@ $tabs = ['overview' => 'Vue d\'ensemble', 'frequency' => 'Fréquence', 'assoc' =
   <div class="dv-card" style="margin-top:16px"><div class="dv-card-header">Profils cliniques les plus fréquents <span class="muted">(combinaisons parmi : <?= h(implode(', ', $res['assoc']['profile_basis'])) ?>)</span></div>
     <table class="sy-tbl"><tbody><?php foreach ($res['assoc']['profiles'] as $p): ?><tr><td><?= h(implode(' + ', $p['signs'])) ?></td><td><?= sy_cell($p['cell']) ?></td></tr><?php endforeach; ?>
     <?php if (!$res['assoc']['profiles']): ?><tr><td class="muted">Aucun profil avec au moins <?= SymptomAnalytics::MIN_CELL ?> dossiers.</td></tr><?php endif; ?></tbody></table></div>
+</section>
+
+<section class="sy-sec" id="sy-stats"><div class="sy-head"><h3 class="dv-section-title">Odds Ratio &amp; p-value : signes cliniques et issue</h3><?= sy_export('stats', $self) ?></div>
+  <form method="get" class="filters" style="display:flex;gap:8px;align-items:end;margin-bottom:10px"><?php foreach ($f as $k => $v): ?><input type="hidden" name="<?= h($k) ?>" value="<?= h($v) ?>"><?php endforeach; ?><input type="hidden" name="map" value="<?= h($res['map']['symptom']) ?>">
+    <div><label for="so">Issue étudiée</label><select class="dv-select" id="so" name="so" onchange="this.form.action='#stats';this.form.submit()"><?php foreach (AssociationService::OUTCOMES as $k => $o): ?><option value="<?= $k ?>" <?= $so === $k ? 'selected' : '' ?>><?= h($o[0]) ?></option><?php endforeach; ?></select></div></form>
+  <div class="sy-warn dv-card" role="note"><b>Comment lire.</b> OR &gt; 1 : odds plus élevées d'« <?= h(AssociationService::OUTCOMES[$so][1]) ?> » quand le signe est mentionné ; OR &lt; 1 : plus faibles ; 1 = pas d'association. L'IC95 % indique la précision (s'il contient 1, l'association n'est pas statistiquement établie). La p-value ne mesure ni l'importance clinique ni la taille de l'effet ; le seuil de 0,05 est une convention. <b>Résultats bruts, non ajustés, non causaux</b> ; « non mentionné » signifie inconnu, pas absent. <?= count($stats['rows']) ?> comparaisons : des p &lt; 0,05 peuvent survenir par hasard (voir la colonne q, correction de Benjamini-Hochberg).
+    <?php if (Auth::canPage('statistiques')): ?><a href="statistiques.php?<?= h(http_build_query($f + ['out' => $so])) ?>">Résultats statistiques détaillés (RR, ajustement, diagramme en forêt, calculateur)</a><?php endif; ?></div>
+  <div class="dv-card" style="overflow:auto"><table class="sy-tbl"><thead><tr><th>Signe</th><th>Exposés : <?= h(AssociationService::OUTCOMES[$so][1]) ?> / n</th><th>Non exposés : <?= h(AssociationService::OUTCOMES[$so][1]) ?> / n</th><th>OR (IC95 %)</th><th>RR</th><th>p</th><th>q (BH)</th><th>Test</th></tr></thead><tbody>
+  <?php foreach ($stats['rows'] as $t): $dir = !$t['significant'] ? 'ns' : ($t['or'] > 1 ? 'up' : 'down'); ?>
+    <tr class="sy-or-<?= $dir ?>"><td><?= h(str_replace(' (mentionné vs non mentionné)', '', $t['label'])) ?><?= $t['low'] ? ' <span class="lvl lvl2" title="Peu d\'événements ou effectif théorique &lt; 5 : estimation fragile">fragile</span>' : '' ?></td>
+      <td><?= fr($t['a']) ?> / <?= fr($t['n_exposed']) ?> <span class="muted">(<?= fr($t['risk_exposed'] * 100, 1) ?> %)</span></td>
+      <td><?= fr($t['c']) ?> / <?= fr($t['n_unexposed']) ?> <span class="muted">(<?= fr($t['risk_unexposed'] * 100, 1) ?> %)</span></td>
+      <td><b><?= StatsService::fmtNum($t['or']) ?></b><?= $t['corrected'] ? '*' : '' ?> <span class="muted">(<?= StatsService::fmtNum($t['or_lo']) ?> – <?= StatsService::fmtNum($t['or_hi']) ?>)</span></td>
+      <td><?= StatsService::fmtNum($t['rr']) ?></td><td><b><?= StatsService::fmtP($t['p']) ?></b></td><td class="muted"><?= StatsService::fmtP($t['q']) ?></td><td class="muted"><?= h($t['test']) ?></td></tr>
+  <?php endforeach; ?>
+  <?php if (!$stats['rows']): ?><tr><td colspan="8" class="muted">Aucune comparaison possible dans la sélection (groupe vide ou aucun événement).</td></tr><?php endif; ?></tbody></table></div>
+  <p class="muted" style="margin-top:8px">Population : dossiers avec description clinique et issue renseignée (<?= fr($stats['n_outcome']) ?> dossiers avec issue dans la sélection). Test : khi-deux de Pearson, ou test exact de Fisher si un effectif théorique est &lt; 5. * = une cellule nulle : correction de Haldane-Anscombe (+0,5). <?= fr($stats['skipped']) ?> signe(s) non comparables (aucun exposé, aucun non-exposé ou aucun événement). Lignes colorées : rouge = association significative positive, vert = négative, grisé = non significative.</p>
 </section>
 
 <section class="sy-sec" id="sy-chrono"><div class="sy-head"><h3 class="dv-section-title">4. Chronologie & délais</h3><?= sy_export('chrono', $self) ?></div>

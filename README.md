@@ -54,3 +54,10 @@ Module d'analyse clinique **descriptive** (surveillance, jamais diagnostique), a
 - **Abonnement ouvert à tous** : tout compte connecté (hors Super Admin) voit « S'abonner » dans le menu ; après validation du virement MVola par le Super Admin, l'abonnement actif ouvre **tous les modules** quel que soit le rôle ou les cases cochées. Un compte du rôle VIP sans abonnement reste redirigé vers le paiement.
 - **Taux d'attaque** (page Analyse épidémiologique, section 3) : cas ÷ population du district × 100 000, IC95 % de Byar. Populations dans `config/district_population.json` (modifiable). Les noms de districts du Sheet (casse, « I/II », variantes) sont rattachés à cette liste ; les cas non rattachés sont comptés à part. Base de cas au choix : confirmés (défaut), confirmés + probables, tous.
 - Tests : `tests/pages_test.sh`, `tests/ar_test.sh` (recalcul indépendant Python).
+
+## Odds Ratio, p-value et page « Résultats statistiques »
+
+- **Onglet « Odds Ratio & p-value »** (page Symptômes) : pour chaque signe, OR (IC95 %), RR, p-value, q (Benjamini-Hochberg) selon l'issue choisie (hospitalisation, décès, confirmation biologique).
+- **Page `statistiques.php`** : synthèse, diagramme en forêt, tableau détaillé (risques, RR, OR, différence de risque, p, test), signes et facteurs (sexe, âge, VIH, vaccination), OR ajusté de Mantel-Haenszel (sexe ou âge), lecture automatique prudente, calculateur 2×2, guide de lecture inspiré de these-medecine.fr, export CSV agrégé.
+- Méthodes : OR = (a/b)/(c/d), IC95 % de Woolf ; RR avec IC de Katz ; p : khi-deux de Pearson, ou test exact de Fisher si un effectif théorique < 5 ; correction de Haldane-Anscombe si cellule nulle (signalée). Résultats exploratoires, bruts (ou Mantel-Haenszel), jamais causaux ; « signe non mentionné » = inconnu. Le HR n'est pas calculé (pas de durée de suivi dans le Sheet).
+- Tests : `tests/stats_test.sh` (recalcul indépendant avec scipy), `tests/stats_http_test.sh`.

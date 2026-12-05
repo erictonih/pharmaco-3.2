@@ -11,11 +11,11 @@ login(){ J=$1; rm -f $J; T=$(curl -s -c $J -b $J $B/Login.php | grep -o 'name="c
 login /tmp/s_root.txt root; login /tmp/s_ana.txt ana; login /tmp/s_vis.txt vis
 chk "anonyme -> connexion" "$(curl -s -o /dev/null -w '%{http_code}' $B/symptomes.php)" 302
 P=$(curl -s -b /tmp/s_root.txt $B/symptomes.php); chk "Super Admin : page 200" "$(echo "$P" | grep -c 'Symptômes &amp; profil clinique\|Symptômes & profil clinique')" "$(echo "$P" | grep -c 'Symptômes &amp; profil clinique\|Symptômes & profil clinique')"
-chk "Super Admin : 8 sections" "$(echo "$P" | grep -c 'class="sy-sec')" 8
+chk "Super Admin : 9 sections" "$(echo "$P" | grep -c 'class="sy-sec')" 9
 chk "Super Admin : lésions génitales visibles" "$([ $(echo "$P" | grep -c 'région génitale') -ge 1 ] && echo ok)" ok
 chk "Analyste : lésions anales visibles" "$([ $(curl -s -b /tmp/s_ana.txt $B/symptomes.php | grep -c 'anale') -ge 1 ] && echo ok)" ok
 V=$(curl -s -b /tmp/s_vis.txt $B/symptomes.php)
-chk "Visualiseur : page accessible" "$(echo "$V" | grep -c 'class="sy-sec')" 8
+chk "Visualiseur : page accessible" "$(echo "$V" | grep -c 'class="sy-sec')" 9
 chk "Visualiseur : aucun signe génital/anal" "$(echo "$V" | grep -ci 'région génitale\|région anale\|rectal')" 0
 chk "Visualiseur : JSON sans signe intime" "$(echo "$V" | grep -o 'window.SYMP=.*' | grep -ci 'loc_genital\|génital\|anale')" 0
 chk "aucune donnée nominative" "$(echo "$P" | grep -c 'PATIENT FICTIF\|ADRESSE FICTIVE')" 0

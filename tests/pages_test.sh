@@ -19,7 +19,7 @@ login /tmp/pa.txt root RootPassword123; TA=$(csrf /tmp/pa.txt utilisateurs.php)
 P=$(curl -s -b /tmp/pa.txt $B/utilisateurs.php 2>/dev/null)
 mk(){ curl -s -o /dev/null -b /tmp/pa.txt -d "csrf=$TA&action=create&username=$1&role=$2&password=$PW&confirm=$PW$3" $B/utilisateurs.php; }
 curl -s -b /tmp/pa.txt $B/utilisateurs.php -o /tmp/pa_form.html
-chk "formulaire : cases à cocher des 6 pages" "$(grep -o 'name="pages\[\]"' /tmp/pa_form.html | wc -l | tr -d ' ')" 6
+chk "formulaire : cases à cocher des 7 pages" "$(grep -o 'name="pages\[\]"' /tmp/pa_form.html | wc -l | tr -d ' ')" 7
 chk "formulaire : pages payantes signalées" "$(grep -o 'class="lvl lvl2" title="Module payant' /tmp/pa_form.html | wc -l | awk '{print ($1>=2)?"ok":"non"}')" ok
 mk lim1 Visualiseur "&pages[]=situation&pages[]=carte"
 mk none1 Analyste ""

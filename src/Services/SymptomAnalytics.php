@@ -27,6 +27,13 @@ final class SymptomAnalytics
         }
     }
 
+    /** Lignes analysées (cas + signes détectés), pour les associations statistiques : aucune sortie directe. */
+    public function statRows(): array { return $this->rows; }
+    /** Signes autorisés pour ce rôle (signes intimes exclus sans droit) : id => libellé. */
+    public function statSymptoms(): array {
+        $o = []; foreach ($this->ids(fn($s) => true) as $id) { $o[$id] = $this->byId[$id]['label']; } return $o;
+    }
+
     // ── primitives statistiques ─────────────────────────────────────────────
     /** IC95 % de Wilson, en pourcentage. */
     public static function wilson(int $k, int $n): ?array {
