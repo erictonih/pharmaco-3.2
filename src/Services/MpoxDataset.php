@@ -97,7 +97,7 @@ final class MpoxDataset
         $status = self::status($classif) ?? self::status($concl) ?? 'unknown';
 
         $evol = $lo($g('evolution')); $dc = $lo($g('deces'));
-        $dead = str_starts_with($dc, 'oui') || str_contains($evol, 'déc') || str_contains($evol, 'dec') || $g('date_deces') !== '';
+        $dead = str_starts_with($dc, 'oui') || str_contains($evol, 'décédé') || str_contains($evol, 'decede') || str_contains($evol, 'dcd') || $g('date_deces') !== '';
         if ($dead) { $outcome = 'deceased'; }
         elseif ($evol === '') { $outcome = 'unknown'; }
         elseif (preg_match('/bonne|gu[ée]ri|favorable|am[ée]lior|stable/u', $evol)) { $outcome = 'favorable'; }

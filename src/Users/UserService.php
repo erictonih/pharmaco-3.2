@@ -15,14 +15,16 @@ final class UserService
     public const TYPES = ['permanent' => 'Permanent', 'limite' => 'Limité (suppression automatique à l’expiration)'];
     public const TZ = 'Indian/Antananarivo';                // heure saisie / affichée pour les expirations (UTC+3)
 
-    public static function store(): ?UserStore {
+    private ?UserStore $store = null;
+
+    public function store(): ?UserStore {
         if (env_get('APP_ENV') === 'local' && ($f = env_get('USERS_FILE'))) { return new FileUserStore($f); }
         return TursoUserStore::fromEnv();
     }
 
     /** @return array{users:list<array>,db:bool,error:?string} users: username, role, source (db|env), created_at, created_by, hash */
-    public static function listAll(): array {
-        $out = []; $error = null; $store = self::store();
+    public function listAll(): array {
+        $out = []; $error = null; $store = $this->store();
         if ($store) {
             try {
                 $now = gmdate('Y-m-d H:i:s');
@@ -41,14 +43,14 @@ final class UserService
     }
 
     /** Comptes utilisables pour la connexion (clé = identifiant en minuscules). */
-    public static function credentials(): array {
-        $r = self::listAll(); $out = [];
+    public function credentials(): array {
+        $r = $this->listAll(); $out = [];
         foreach ($r['users'] as $u) { $out[mb_strtolower($u['username'], 'UTF-8')] = ['hash' => $u['hash'], 'role' => $u['role'], 'name' => $u['username']]; }
         return $out;
     }
 
     /** @return string|null message d'erreur */
-    public static function validate(string $username, string $role, string $password, string $confirm): ?string {
+    public function validate(string $username, string $role, string $password, string $confirm): ?string {
         if (!preg_match('/^[A-Za-z0-9._@-]{3,50}$/', $username)) { return 'Identifiant invalide : 3 à 50 caractères (lettres, chiffres, . _ - @).'; }
         if (!in_array($role, AuthService::ROLES, true)) { return 'Rôle invalide.'; }
         if (strlen($password) < self::MIN_PASSWORD) { return 'Mot de passe trop court (' . self::MIN_PASSWORD . ' caractères minimum).'; }
@@ -58,7 +60,7 @@ final class UserService
     }
 
     /** Convertit « 2026-12-31T17:30 » (heure de Madagascar) en UTC « Y-m-d H:i:s ». @return array{0:?string,1:?string} [utc, erreur] */
-    public static function expiryUtc(string $type, string $local): array {
+    public function expiryUtc(string $type, string $local): array {
         if ($type === 'permanent') { return [null, null]; }
         if ($type !== 'limite') { return [null, 'Type de compte invalide.']; }
         $d = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', trim($local), new \DateTimeZone(self::TZ));
@@ -70,19 +72,19 @@ final class UserService
     }
 
     /** Affiche une date UTC de la base en heure de Madagascar. */
-    public static function localTime(?string $utc): string {
+    public function localTime(?string $utc): string {
         if (!$utc) { return '—'; }
         return (new \DateTimeImmutable($utc, new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone(self::TZ))->format('d/m/Y H:i');
     }
 
     /** @return string|null message d'erreur */
-    public static function create(string $actor, string $username, string $role, string $password, string $confirm, string $type = 'permanent', string $expiresLocal = ''): ?string {
-        if ($e = self::validate($username, $role, $password, $confirm)) { return $e; }
-        [$expires, $e] = self::expiryUtc($type, $expiresLocal);
+    public function create(string $actor, string $username, string $role, string $password, string $confirm, string $type = 'permanent', string $expiresLocal = ''): ?string {
+        if ($e = $this->validate($username, $role, $password, $confirm)) { return $e; }
+        [$expires, $e] = $this->expiryUtc($type, $expiresLocal);
         if ($e) { return $e; }
-        $store = self::store();
+        $store = $this->store();
         if (!$store) { return 'Base de données des utilisateurs non configurée (TURSO_DATABASE_URL / TURSO_AUTH_TOKEN).'; }
-        $all = self::listAll();
+        $all = $this->listAll();
         if ($all['error']) { return $all['error']; }
         foreach ($all['users'] as $u) { if (strcasecmp($u['username'], $username) === 0) { return 'Cet identifiant existe déjà.'; } }
         try { $store->create($username, password_hash($password, PASSWORD_DEFAULT), $role, $actor, $expires); }
@@ -96,11 +98,11 @@ final class UserService
     }
 
     /** @return string|null message d'erreur */
-    public static function delete(string $actor, string $username): ?string {
-        $store = self::store();
+    public function delete(string $actor, string $username): ?string {
+        $store = $this->store();
         if (!$store) { return 'Base de données des utilisateurs non configurée.'; }
         if (strcasecmp($actor, $username) === 0) { return 'Vous ne pouvez pas supprimer votre propre compte.'; }
-        $all = self::listAll();
+        $all = $this->listAll();
         if ($all['error']) { return $all['error']; }
         $target = null; $admins = 0;
         foreach ($all['users'] as $u) {
@@ -112,26 +114,26 @@ final class UserService
         if ($target['role'] === 'Super Admin' && $admins <= 1) { return 'Impossible de supprimer le dernier Super Admin.'; }
         try { $ok = $store->delete($username); }
         catch (\Throwable $e) { error_log('[pharmaco][users] suppression : ' . $e->getMessage()); return 'Suppression impossible (base indisponible).'; }
-        @unlink(self::cacheFile($username));
+        @unlink($this->cacheFile($username));
         if (!$ok) { return 'Utilisateur introuvable.'; }
         error_log("[pharmaco][users] $actor a supprimé le compte « $username »");
         return null;
     }
 
-    private static function cacheFile(string $u): string { return cache_dir() . '/uv_' . md5(mb_strtolower($u, 'UTF-8')) . '.json'; }
+    private function cacheFile(string $u): string { return cache_dir() . '/uv_' . md5(mb_strtolower($u, 'UTF-8')) . '.json'; }
 
     /**
      * Révocation : un compte supprimé perd son accès en ≤ 30 s (contrôle mis en cache par instance).
      * Si la base est injoignable, on ne coupe pas les sessions valides (disponibilité).
      */
-    public static function stillValid(string $username): bool {
+    public function stillValid(string $username): bool {
         if (isset(AuthService::envUsers()[mb_strtolower($username, 'UTF-8')])) { return true; }
-        $store = self::store();
+        $store = $this->store();
         if (!$store) { return true; }
-        $f = self::cacheFile($username);
+        $f = $this->cacheFile($username);
         $c = is_file($f) ? json_decode((string) file_get_contents($f), true) : null;
         if (is_array($c) && (time() - (int) ($c['t'] ?? 0)) < 30) { return (bool) $c['ok']; }
-        $r = self::listAll();
+        $r = $this->listAll();
         if ($r['error']) { return true; }
         $ok = false; foreach ($r['users'] as $u) { if (strcasecmp($u['username'], $username) === 0) { $ok = true; } }
         @file_put_contents($f, json_encode(['t' => time(), 'ok' => $ok]), LOCK_EX);

@@ -7,68 +7,68 @@ export APP_USERS_JSON=$(php -r 'echo json_encode([["username"=>"root","hash"=>pa
 (setsid php -S 127.0.0.1:8091 tests/mock/fake_turso.php >/dev/null 2>&1 &); sleep 1
 php -r '
 require "src/bootstrap.php";
-use Pharmaco\Users\UserService; use Pharmaco\Auth\AuthService; $f = 0;
+use Pharmaco\Users\UserService; use Pharmaco\Auth\AuthService; $f = 0; $us = new UserService();
 function t($n,$g,$w){ global $f; if($g===$w){echo "  ok   $n\n";}else{$f++;echo "  FAIL $n: ".json_encode($g)." / ".json_encode($w)."\n";} }
 $PW = "MotDePasse-1234"; function rm_cache(){ foreach (glob(cache_dir() . "/uv_*") ?: [] as $x) { @unlink($x); } }
-t("liste initiale = compte de secours", array_column(UserService::listAll()["users"], "source", "username"), ["root" => "env"]);
-t("création valide", UserService::create("root", "alice", "Analyste", $PW, $PW), null);
-t("liste fusionnée", array_column(UserService::listAll()["users"], "username"), ["alice", "root"]);
-t("doublon (casse ignorée)", UserService::create("root", "ALICE", "Visualiseur", $PW, $PW), "Cet identifiant existe déjà.");
-t("doublon avec compte de secours", UserService::create("root", "Root", "Visualiseur", $PW, $PW), "Cet identifiant existe déjà.");
-t("mot de passe court", str_contains((string) UserService::create("root", "bob", "Visualiseur", "court", "court"), "trop court"), true);
-t("confirmation différente", str_contains((string) UserService::create("root", "bob", "Visualiseur", $PW, $PW."x"), "confirmation"), true);
-t("rôle invalide", UserService::create("root", "bob", "Dieu", $PW, $PW), "Rôle invalide.");
-t("identifiant invalide", str_contains((string) UserService::create("root", "a b<script>", "Analyste", $PW, $PW), "Identifiant invalide"), true);
-t("hash stocké (pas de clair)", (function(){ foreach (UserService::listAll()["users"] as $u) { if ($u["username"]==="alice") return password_verify("MotDePasse-1234",$u["hash"]) && $u["hash"] !== "MotDePasse-1234"; } return false; })(), true);
+t("liste initiale = compte de secours", array_column($us->listAll()["users"], "source", "username"), ["root" => "env"]);
+t("création valide", $us->create("root", "alice", "Analyste", $PW, $PW), null);
+t("liste fusionnée", array_column($us->listAll()["users"], "username"), ["alice", "root"]);
+t("doublon (casse ignorée)", $us->create("root", "ALICE", "Visualiseur", $PW, $PW), "Cet identifiant existe déjà.");
+t("doublon avec compte de secours", $us->create("root", "Root", "Visualiseur", $PW, $PW), "Cet identifiant existe déjà.");
+t("mot de passe court", str_contains((string) $us->create("root", "bob", "Visualiseur", "court", "court"), "trop court"), true);
+t("confirmation différente", str_contains((string) $us->create("root", "bob", "Visualiseur", $PW, $PW."x"), "confirmation"), true);
+t("rôle invalide", $us->create("root", "bob", "Dieu", $PW, $PW), "Rôle invalide.");
+t("identifiant invalide", str_contains((string) $us->create("root", "a b<script>", "Analyste", $PW, $PW), "Identifiant invalide"), true);
+t("hash stocké (pas de clair)", (function(){ foreach ($us->listAll()["users"] as $u) { if ($u["username"]==="alice") return password_verify("MotDePasse-1234",$u["hash"]) && $u["hash"] !== "MotDePasse-1234"; } return false; })(), true);
 $_COOKIE = [];
 t("connexion avec le nouveau compte", (new AuthService())->attempt("alice", $PW), null);
 t("compte de secours toujours valide", (new AuthService())->attempt("root", "RootPassword123"), null);
-t("suppression de soi-même refusée", str_contains((string) UserService::delete("alice", "alice"), "propre compte"), true);
-t("suppression compte de secours refusée", str_contains((string) UserService::delete("autre", "root"), "APP_USERS_JSON"), true);
-t("compte valide avant suppression", UserService::stillValid("alice"), true);
-t("suppression", UserService::delete("root", "alice"), null);
-t("compte supprimé = accès révoqué", UserService::stillValid("alice"), false);
-t("suppression inconnue", UserService::delete("root", "alice"), "Utilisateur introuvable.");
-UserService::create("root", "adm2", "Super Admin", $PW, $PW);
-t("on peut supprimer un Super Admin s en reste un autre", UserService::delete("root", "adm2"), null);
-UserService::create("root", "adm3", "Super Admin", $PW, $PW);
+t("suppression de soi-même refusée", str_contains((string) $us->delete("alice", "alice"), "propre compte"), true);
+t("suppression compte de secours refusée", str_contains((string) $us->delete("autre", "root"), "APP_USERS_JSON"), true);
+t("compte valide avant suppression", $us->stillValid("alice"), true);
+t("suppression", $us->delete("root", "alice"), null);
+t("compte supprimé = accès révoqué", $us->stillValid("alice"), false);
+t("suppression inconnue", $us->delete("root", "alice"), "Utilisateur introuvable.");
+$us->create("root", "adm2", "Super Admin", $PW, $PW);
+t("on peut supprimer un Super Admin s en reste un autre", $us->delete("root", "adm2"), null);
+$us->create("root", "adm3", "Super Admin", $PW, $PW);
 touch("/tmp/fake_turso_down");
-$r = UserService::listAll();
+$r = $us->listAll();
 t("base en panne : repli sur comptes de secours", [array_column($r["users"], "username"), $r["error"] !== null], [["root"], true]);
-t("base en panne : création refusée", UserService::create("root", "zed", "Analyste", $PW, $PW) !== null, true);
-t("base en panne : sessions non coupées", UserService::stillValid("adm3"), true);
+t("base en panne : création refusée", $us->create("root", "zed", "Analyste", $PW, $PW) !== null, true);
+t("base en panne : sessions non coupées", $us->stillValid("adm3"), true);
 t("base en panne : connexion de secours", (new AuthService())->attempt("root", "RootPassword123"), null);
 unlink("/tmp/fake_turso_down");
 // ── Comptes limités / permanents ──
 $fut = (new DateTimeImmutable("+2 days", new DateTimeZone("Indian/Antananarivo")))->format("Y-m-d\\TH:i");
-t("type invalide", UserService::create("root", "tmp0", "Analyste", $PW, $PW, "x", ""), "Type de compte invalide.");
-t("limité sans date", UserService::create("root", "tmp0", "Analyste", $PW, $PW, "limite", ""), "Date d’expiration invalide.");
-t("limité date passée", UserService::create("root", "tmp0", "Analyste", $PW, $PW, "limite", "2020-01-01T10:00"), "La date d’expiration doit être dans le futur.");
-t("limité trop lointain", str_contains((string) UserService::create("root", "tmp0", "Analyste", $PW, $PW, "limite", "2099-01-01T10:00"), "trop lointaine"), true);
-t("création compte limité", UserService::create("root", "tmp1", "Visualiseur", $PW, $PW, "limite", $fut), null);
-$u = array_values(array_filter(UserService::listAll()["users"], fn($x) => $x["username"] === "tmp1"))[0] ?? null;
+t("type invalide", $us->create("root", "tmp0", "Analyste", $PW, $PW, "x", ""), "Type de compte invalide.");
+t("limité sans date", $us->create("root", "tmp0", "Analyste", $PW, $PW, "limite", ""), "Date d’expiration invalide.");
+t("limité date passée", $us->create("root", "tmp0", "Analyste", $PW, $PW, "limite", "2020-01-01T10:00"), "La date d’expiration doit être dans le futur.");
+t("limité trop lointain", str_contains((string) $us->create("root", "tmp0", "Analyste", $PW, $PW, "limite", "2099-01-01T10:00"), "trop lointaine"), true);
+t("création compte limité", $us->create("root", "tmp1", "Visualiseur", $PW, $PW, "limite", $fut), null);
+$u = array_values(array_filter($us->listAll()["users"], fn($x) => $x["username"] === "tmp1"))[0] ?? null;
 t("expires_at stocké en UTC (+2 j, ±1 min)", $u && abs(strtotime($u["expires_at"] . " UTC") - (time() + 2 * 86400)) < 120, true);
-t("affichage en heure de Madagascar", $u ? UserService::localTime($u["expires_at"]) === (new DateTimeImmutable($u["expires_at"], new DateTimeZone("UTC")))->setTimezone(new DateTimeZone("Indian/Antananarivo"))->format("d/m/Y H:i") : false, true);
-t("compte permanent sans expiration", array_values(array_filter(UserService::listAll()["users"], fn($x) => $x["username"] === "adm3"))[0]["expires_at"], null);
+t("affichage en heure de Madagascar", $u ? $us->localTime($u["expires_at"]) === (new DateTimeImmutable($u["expires_at"], new DateTimeZone("UTC")))->setTimezone(new DateTimeZone("Indian/Antananarivo"))->format("d/m/Y H:i") : false, true);
+t("compte permanent sans expiration", array_values(array_filter($us->listAll()["users"], fn($x) => $x["username"] === "adm3"))[0]["expires_at"], null);
 t("connexion compte limité avant expiration", (new AuthService())->attempt("tmp1", $PW), null);
 // expiration : on recule la date directement dans la base (faux Turso = SQLite)
 $db = new PDO("sqlite:/tmp/fake_turso.db"); $db->exec("UPDATE app_users SET expires_at = \"2020-01-01 00:00:00\" WHERE username_lc = \"tmp1\"");
 rm_cache();
 t("compte expiré : connexion refusée", (new AuthService())->attempt("tmp1", $PW) !== null, true);
-t("compte expiré : accès révoqué", UserService::stillValid("tmp1"), false);
+t("compte expiré : accès révoqué", $us->stillValid("tmp1"), false);
 t("compte expiré : supprimé de la base", (int) $db->query("SELECT COUNT(*) FROM app_users WHERE username_lc = \"tmp1\"")->fetchColumn(), 0);
-t("compte expiré : absent de la liste", in_array("tmp1", array_column(UserService::listAll()["users"], "username"), true), false);
+t("compte expiré : absent de la liste", in_array("tmp1", array_column($us->listAll()["users"], "username"), true), false);
 // migration : ancienne table sans expires_at
 $db->exec("DROP TABLE app_users"); $db->exec("CREATE TABLE app_users (username TEXT PRIMARY KEY, username_lc TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL DEFAULT \"\")");
 $db->exec("INSERT INTO app_users VALUES (\"old\",\"old\",\"h\",\"Analyste\",\"2026-01-01 00:00:00\",\"root\")");
 $r = new ReflectionProperty(Pharmaco\Users\TursoUserStore::class, "migrated"); $r->setValue(null, false);
-$l = UserService::listAll();
+$l = $us->listAll();
 t("ancienne base migrée : compte conservé et permanent", [array_key_exists("old", array_column($l["users"], "expires_at", "username")) ? array_column($l["users"], "expires_at", "username")["old"] : "absent", $l["error"]], [null, null]);
-t("ancienne base migrée : création limitée possible", UserService::create("root", "new1", "Analyste", $PW, $PW, "limite", $fut), null);
+t("ancienne base migrée : création limitée possible", $us->create("root", "new1", "Analyste", $PW, $PW, "limite", $fut), null);
 // persistance : nouveau « processus » (état statique réinitialisé) relit les mêmes données
 $r->setValue(null, false);
-t("persistance après redémarrage", in_array("new1", array_column(UserService::listAll()["users"], "username"), true), true);
-$h = UserService::store()->health();
+t("persistance après redémarrage", in_array("new1", array_column($us->listAll()["users"], "username"), true), true);
+$h = $us->store()->health();
 t("test de persistance (écriture + relecture)", [$h["roundtrip"], $h["users"] >= 2], [true, true]);
 echo $f ? "$f échec(s)\n" : "OK\n"; exit($f ? 1 : 0);
 ' 2>&1 | grep -v "^\[pharmaco\]\|^\[.*\] \[pharmaco"

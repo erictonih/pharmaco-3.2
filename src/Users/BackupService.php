@@ -15,7 +15,7 @@ final class BackupService
     private const MAX_BYTES = 4_000_000;
 
     /** @return array<string,mixed> */
-    public static function export(UserStore $st): array {
+    public function export(UserStore $st): array {
         return [
             'format' => 'pharmaco-backup', 'version' => self::VERSION, 'exported_at' => gmdate('Y-m-d\TH:i:s\Z'),
             'users' => $st->all(), 'subscriptions' => $st->subscriptions(), 'payments' => $st->payments(null, null, 5000),
@@ -23,8 +23,8 @@ final class BackupService
     }
 
     /** Sauvegarde automatique (cron) ou manuelle dans la base. @return array{users:int,payments:int,subscriptions:int} */
-    public static function snapshot(UserStore $st, string $by): array {
-        $d = self::export($st); $json = (string) json_encode($d, JSON_UNESCAPED_UNICODE);
+    public function snapshot(UserStore $st, string $by): array {
+        $d = $this->export($st); $json = (string) json_encode($d, JSON_UNESCAPED_UNICODE);
         $c = ['users' => count($d['users']), 'payments' => count($d['payments']), 'subscriptions' => count($d['subscriptions'])];
         $st->saveSnapshot($json, $by, $c['users'], $c['payments']);
         return $c;
@@ -34,7 +34,7 @@ final class BackupService
      * Restaure (fusion). Une sauvegarde de sécurité de l'état actuel est faite avant toute écriture.
      * @return array{error:?string,users:int,subscriptions:int,payments:int,skipped:int}
      */
-    public static function import(UserStore $st, string $json, string $by): array {
+    public function import(UserStore $st, string $json, string $by): array {
         $r = ['error' => null, 'users' => 0, 'subscriptions' => 0, 'payments' => 0, 'skipped' => 0];
         if (strlen($json) > self::MAX_BYTES) { $r['error'] = 'Fichier trop volumineux.'; return $r; }
         $d = json_decode($json, true);
@@ -60,7 +60,7 @@ final class BackupService
                        'decided_by' => (string) ($p['decided_by'] ?? ''), 'decided_at' => (string) ($p['decided_at'] ?? ''), 'note' => (string) ($p['note'] ?? '')];
         }
         try {
-            self::snapshot($st, $by . ' (avant restauration)');
+            $this->snapshot($st, $by . ' (avant restauration)');
             $have = []; foreach ($st->all() as $u) { $have[mb_strtolower($u['username'], 'UTF-8')] = true; }
             foreach (array_keys(AuthService::envUsers()) as $k) { $have[$k] = true; }          // comptes de secours (APP_USERS_JSON) : jamais dupliqués en base
             foreach ($users as $u) {

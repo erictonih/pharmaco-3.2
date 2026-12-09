@@ -40,13 +40,18 @@ final class TursoUserStore implements UserStore
     }
 
     public function all(): array {
-        // Les comptes expirés sont supprimés (définitivement) avant chaque lecture, dans le même aller-retour.
+        // Lecture seule : aucun effet de bord. Les comptes expirés sont filtrés côté appelant (UserService::listAll).
         $r = $this->run([
-            ['DELETE FROM app_users WHERE expires_at IS NOT NULL AND expires_at <= ?', [gmdate('Y-m-d H:i:s')]],
             ['SELECT username, password_hash, role, created_at, created_by, expires_at FROM app_users ORDER BY username_lc', []],
         ]);
-        if ($r[0]['affected'] > 0) { error_log('[pharmaco][users] ' . $r[0]['affected'] . ' compte(s) limité(s) expiré(s) supprimé(s)'); }
         return array_map(static fn(array $x) => ['username' => $x[0], 'hash' => $x[1], 'role' => $x[2], 'created_at' => $x[3], 'created_by' => $x[4], 'expires_at' => ($x[5] ?? '') === '' ? null : $x[5]], $r[1]['rows']);
+    }
+
+    /** Supprime définitivement les comptes expirés (appel explicite, ex. maintenance/cron). @return int nombre de comptes supprimés */
+    public function purgeExpired(): int {
+        $r = $this->run([['DELETE FROM app_users WHERE expires_at IS NOT NULL AND expires_at <= ?', [gmdate('Y-m-d H:i:s')]]])[0];
+        if ($r['affected'] > 0) { error_log('[pharmaco][users] ' . $r['affected'] . ' compte(s) limité(s) expiré(s) supprimé(s)'); }
+        return $r['affected'];
     }
 
     public function create(string $username, string $hash, string $role, string $createdBy, ?string $expiresAt = null, ?string $createdAt = null): void {

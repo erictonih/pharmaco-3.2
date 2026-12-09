@@ -5,19 +5,20 @@ use Pharmaco\Billing\PaymentService as P;
 use Pharmaco\Users\UserService;
 $auth = new AuthService();
 $auth->requireRole('Super Admin');                      // validation réservée au Super Admin
+$payments = new P();
 
 $me = (string) $auth->user(); $error = null; $ok = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $auth->csrfCheck();
     $a = (string) ($_POST['action'] ?? '');
     if ($a === 'accept' || $a === 'reject') {
-        $r = P::decide($me, (string) ($_POST['id'] ?? ''), $a === 'accept', (string) ($_POST['note'] ?? ''));
+        $r = $payments->decide($me, (string) ($_POST['id'] ?? ''), $a === 'accept', (string) ($_POST['note'] ?? ''));
         if ($r['error'] === null) { header('Location: paiements.php?ok=' . ($a === 'accept' ? 'accepted' : 'rejected')); exit(); }
         $error = $r['error'];
     } else { http_response_code(400); $error = 'Action inconnue.'; }
 }
 $ok = ['accepted' => 'Paiement validé : l’utilisateur a maintenant accès à tous les modules.', 'rejected' => 'Paiement rejeté.'][(string) ($_GET['ok'] ?? '')] ?? null;
-try { $pending = P::pendingList(); $recent = P::recent(50); } catch (\Throwable $e) { error_log('[pharmaco][billing] liste : ' . $e->getMessage()); $pending = []; $recent = []; $error = $error ?? 'Base de données injoignable.'; }
+try { $pending = $payments->pendingList(); $recent = $payments->recent(50); } catch (\Throwable $e) { error_log('[pharmaco][billing] liste : ' . $e->getMessage()); $pending = []; $recent = []; $error = $error ?? 'Base de données injoignable.'; }
 $page_title = 'Paiements MVola'; $active_page = 'paiements';
 include __DIR__ . '/_layout.php';
 $fmt = fn($n) => number_format((int) $n, 0, ',', ' ');
@@ -25,7 +26,7 @@ $lbl = ['submitted' => 'En attente', 'confirmed' => 'Validé', 'rejected' => 'Re
 ?>
 <?php if ($ok): ?><div class="dv-alert dv-alert-success" role="status"><?= h($ok) ?></div><?php endif; ?>
 <?php if ($error): ?><div class="dv-alert dv-alert-error" role="alert"><?= h($error) ?></div><?php endif; ?>
-<?php if (P::number() === ''): ?><div class="dv-alert dv-alert-warning">Variable <code>MVOLA_NUMBER</code> non définie : les utilisateurs ne peuvent pas déclarer de paiement.</div><?php endif; ?>
+<?php if ($payments->number() === ''): ?><div class="dv-alert dv-alert-warning">Variable <code>MVOLA_NUMBER</code> non définie : les utilisateurs ne peuvent pas déclarer de paiement.</div><?php endif; ?>
 
 <div class="dv-card" style="margin-bottom:16px"><div class="dv-card-header">Transactions à valider (<?= count($pending) ?>)</div>
 <?php if (!$pending): ?><p class="muted" style="padding:14px;margin:0">Aucune transaction en attente.</p><?php else: ?>

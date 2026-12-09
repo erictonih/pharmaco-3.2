@@ -32,6 +32,7 @@ if ($ctx->full) {
 // ── Export CSV (agrégats uniquement) et journalisation des exports (CSV / PDF) ──
 $exp = $g('export');
 if ($res && ($exp === 'csv' || $exp === 'pdflog')) {
+    $auth->csrfCheck();   // CSRF requis même sur les exports GET (jeton passé dans l'URL par sy_export())
     $section = preg_replace('/[^a-z]/', '', $g('section'));
     error_log('[pharmaco][export] ' . json_encode(['module' => 'symptomes', 'format' => $exp === 'csv' ? 'csv' : 'pdf', 'section' => $section, 'user' => $auth->user(), 'role' => $auth->role(), 'filters' => $f, 'intimate' => $canIntimate, 'at' => date('c')], JSON_UNESCAPED_UNICODE));
     if ($exp === 'pdflog') { http_response_code(204); exit; }
@@ -44,6 +45,9 @@ if ($res && ($exp === 'csv' || $exp === 'pdflog')) {
 $page_title = 'Symptômes & profil clinique'; $active_page = 'symptomes';
 include __DIR__ . '/_layout.php';
 
+/** Jeton CSRF pour les liens d'export CSV (GET). */
+function sy_csrf(): string { global $auth; return $auth ? $auth->csrfToken() : ''; }
+
 /** « k / n (x % [IC95 % a–b]) » ou « < 5 » pour une cellule supprimée. */
 function sy_cell(array $c): string {
     if ($c['sup']) { return '<span class="muted" title="Aucun dossier dans cette strate">—</span>'; }
@@ -51,6 +55,7 @@ function sy_cell(array $c): string {
     return '<span class="sy-pct sy-' . $tone . '"><b>' . fr($c['pct'], 1) . ' %</b></span><span class="sy-bar"><i class="sy-' . $tone . '" style="width:' . max(1.5, min(100, $p)) . '%"></i></span><span class="muted sy-det">(' . fr($c['k']) . '/' . fr($c['n']) . ' · IC95 % ' . fr($c['lo'], 1) . '–' . fr($c['hi'], 1) . ')</span>';
 }
 function sy_export(string $section, array $get): string {
+    $get['csrf'] = sy_csrf();
     return '<a class="dv-btn dv-btn-outline sy-noexp" href="symptomes.php?' . h(http_build_query(array_merge($get, ['export' => 'csv', 'section' => $section]))) . '"><i class="bi bi-filetype-csv"></i> CSV</a>';
 }
 $tabs = ['overview' => 'Vue d\'ensemble', 'frequency' => 'Fréquence', 'assoc' => 'Associations', 'chrono' => 'Chronologie & délais', 'lesions' => 'Lésions', 'severity' => 'Gravité & complications', 'map' => 'Carte', 'quality' => 'Qualité des données'];

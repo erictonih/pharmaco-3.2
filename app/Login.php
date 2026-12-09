@@ -14,6 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <!DOCTYPE html>
 <html lang="fr" data-theme="light">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<base href="/">
 <title>Connexion — DVSSER</title><link rel="icon" href="sary/Logo.png" type="image/png">
 <link rel="stylesheet" href="dvsser-theme.css">
 <style>body{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px}.box{max-width:380px;width:100%}.box img{height:56px;margin-bottom:12px}</style></head>

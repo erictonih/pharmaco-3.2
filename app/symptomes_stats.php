@@ -1,14 +1,28 @@
 <?php
 require __DIR__ . '/../src/bootstrap.php';
 use Pharmaco\Auth\AuthService;
-use Pharmaco\Services\{ServiceFactory, SymptomAnalytics};
+use Pharmaco\Services\{ServiceFactory, MpoxDataset, SymptomAnalytics};
 $auth = new AuthService();
 $auth->requireLogin();
 
-$ctx = ServiceFactory::context([]);
+$ctx = ServiceFactory::context($_GET);
 $canIntimate = $auth->can('Super Admin', 'Analyste');
-$res = null;
-if ($ctx->full) { $svc = new SymptomAnalytics($ctx->full, $canIntimate); $res = $svc->build('eruption'); }
+$g = static fn(string $k): string => isset($_GET[$k]) && is_string($_GET[$k]) ? trim($_GET[$k]) : '';
+$f = []; $ds = null;
+if ($ctx->full) {
+    $full = $ctx->full;
+    foreach (['from', 'to'] as $k) { if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $g($k))) { $f[$k] = $g($k); } }
+    if ($g('region') !== '' && in_array($g('region'), $ctx->regions, true)) { $f['region'] = $g('region'); }
+    $inRegion = $full->filter(array_intersect_key($f, ['region' => 1]));
+    $districts = $inRegion->distinct('district');
+    if ($g('district') !== '' && in_array($g('district'), $districts, true)) { $f['district'] = $g('district'); }
+    if (in_array($g('status'), ['confirmed', 'probable', 'suspect', 'negative'], true)) { $f['status'] = $g('status'); }
+    if (in_array($g('age_group'), MpoxDataset::AGE_GROUPS, true)) { $f['age_group'] = $g('age_group'); }
+    if (in_array($g('sex'), ['M', 'F'], true)) { $f['sex'] = $g('sex'); }
+    $ds = $f ? $full->filter($f) : $full;
+    $svc = new SymptomAnalytics($ds, $canIntimate);
+    $res = $svc->build('eruption');
+}
 
 $page_title = 'Statistiques symptômes — OR / p-value'; $active_page = 'symptomes_stats';
 include __DIR__ . '/_layout.php';
@@ -30,6 +44,21 @@ function syo_sig(array $p): string {
   Les associations entre signes sont testées par <b>test exact de Fisher</b> sur des tableaux 2×2 (présence / absence de chaque signe dans les dossiers). Chaque association est décrite par son <b>Odds Ratio (OR)</b>, son <b>IC95 %</b> (échelle logarithmique, z = 1,96) et sa <b>p-value</b>.
   <br>Lecture prudente (cf. « Comprendre p-value, IC95, OR, RR et HR ») : si l’IC95 contient 1 → pas de conclusion statistique ; OR &gt; 1 = augmentation des odds chez les cas exposés ; OR &lt; 1 = diminution ; p &lt; 0,05 = résultat statistiquement significatif. Un OR ne doit pas être lu comme un risque relatif (RR).
 </div>
+<form class="dv-card filters" method="get" style="padding:14px;margin-bottom:16px">
+  <div><label for="from">Du</label><input class="dv-input" type="date" id="from" name="from" value="<?= h($f['from'] ?? '') ?>"></div>
+  <div><label for="to">Au</label><input class="dv-input" type="date" id="to" name="to" value="<?= h($f['to'] ?? '') ?>"></div>
+  <div><label for="region">Région</label><select class="dv-select" id="region" name="region"><option value="">Toutes</option>
+    <?php foreach ($ctx->regions as $r): ?><option <?= ($f['region'] ?? '') === $r ? 'selected' : '' ?>><?= h($r) ?></option><?php endforeach; ?></select></div>
+  <div><label for="district">District</label><select class="dv-select" id="district" name="district"><option value="">Tous</option>
+    <?php if (isset($districts)): foreach ($districts as $d): ?><option <?= ($f['district'] ?? '') === $d ? 'selected' : '' ?>><?= h($d) ?></option><?php endforeach; endif; ?></select></div>
+  <div><label for="status">Statut du cas</label><select class="dv-select" id="status" name="status"><option value="">Tous</option>
+    <?php foreach (['confirmed' => 'Confirmé', 'probable' => 'Probable', 'suspect' => 'Suspect', 'negative' => 'Négatif'] as $k => $l): ?><option value="<?= $k ?>" <?= ($f['status'] ?? '') === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
+  <div><label for="age_group">Tranche d'âge</label><select class="dv-select" id="age_group" name="age_group"><option value="">Toutes</option>
+    <?php foreach (MpoxDataset::AGE_GROUPS as $a): ?><option <?= ($f['age_group'] ?? '') === $a ? 'selected' : '' ?>><?= h($a) ?></option><?php endforeach; ?></select></div>
+  <div><label for="sex">Sexe</label><select class="dv-select" id="sex" name="sex"><option value="">Tous</option><option value="M" <?= ($f['sex'] ?? '') === 'M' ? 'selected' : '' ?>>Hommes</option><option value="F" <?= ($f['sex'] ?? '') === 'F' ? 'selected' : '' ?>>Femmes</option></select></div>
+  <button class="dv-btn dv-btn-primary">Filtrer</button><?php if ($f): ?><a class="dv-btn dv-btn-outline" href="symptomes_stats.php">Réinitialiser</a><?php endif; ?>
+</form>
+
 <?php if ($res): ?>
 <div class="dv-card" style="margin-top:16px;overflow:auto"><div class="dv-card-header">Résultats des associations testées (OR / IC95 / p-value)</div>
 <table class="sy-tbl"><thead><tr><th>Signe A</th><th>Signe B</th><th>Effectif (A et B / dossiers)</th><th>Odds Ratio</th><th>IC95 %</th><th>P-value</th><th>Interprétation</th></tr></thead><tbody>

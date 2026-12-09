@@ -4,6 +4,7 @@
  * $page_title, $active_page, $breadcrumb (facultatif), $ctx (facultatif, pour le bandeau de fraîcheur des données)
  */
 use Pharmaco\Auth\AuthService;
+use Pharmaco\Billing\PaymentService;
 $auth = new AuthService();
 $active_page = $active_page ?? 'index';
 $page_title  = $page_title ?? 'DVSSER';
@@ -21,12 +22,12 @@ $nav = [
 $zones = ['index' => 'home', 'situation' => 'std', 'carte' => 'std', 'alertes' => 'std', 'symptomes' => 'std', 'symptomes_stats' => 'std', 'rapport' => 'premium', 'sitrep' => 'premium'];
 $nav = array_filter($nav, fn($k) => $auth->allows($zones[$k] ?? 'std'), ARRAY_FILTER_USE_KEY);
 if ($auth->can('VIP')) {
-    if (!\Pharmaco\Billing\PaymentService::isActive((string) $auth->user())) { $nav = []; }          // sans abonnement : seul le paiement est accessible
+    if (!(new PaymentService())->isActive((string) $auth->user())) { $nav = []; }          // sans abonnement : seul le paiement est accessible
     $nav['paiement'] = ['paiement.php', 'bi-star', 'Abonnement VIP'];
 }
 $admin_nav = [];
 if ($auth->can('Super Admin')) {
-    $np = \Pharmaco\Billing\PaymentService::pendingCount();
+    $np = (new PaymentService())->pendingCount();
     $admin_nav = ['utilisateurs' => ['utilisateurs.php', 'bi-people', 'Utilisateurs'], 'paiements' => ['paiements.php', 'bi-cash-coin', 'Paiements MVola' . ($np ? ' (' . $np . ')' : '')]];
 }
 function fr($n, int $d = 0): string { return $n === null ? '—' : number_format((float) $n, $d, ',', ' '); }
@@ -37,6 +38,7 @@ function json_js($v): string { return json_encode($v, JSON_UNESCAPED_UNICODE | J
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="/">
     <title><?= h($page_title) ?> — DVSSER</title>
     <link rel="icon" href="sary/Logo.png" type="image/png">
     <link rel="stylesheet" href="vendor/bootstrap-icons/bootstrap-icons.min.css">
@@ -106,6 +108,11 @@ function json_js($v): string { return json_encode($v, JSON_UNESCAPED_UNICODE | J
         </div>
     </header>
     <div class="dv-content dv-animate">
+        <!-- Loader global affiché le temps du chargement initial des données -->
+        <div id="dvGlobalLoader" class="dv-loader-text" style="display:none;">
+            <div class="dv-loader"></div>
+            <div>Chargement des données…</div>
+        </div>
 <?php if (!empty($ctx->error)): ?>
     <div class="dv-alert dv-alert-error"><i class="bi bi-exclamation-octagon"></i> <?= h($ctx->error) ?></div>
 <?php endif; ?>

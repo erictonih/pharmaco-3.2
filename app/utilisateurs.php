@@ -4,6 +4,8 @@ use Pharmaco\Auth\AuthService;
 use Pharmaco\Users\{UserService, BackupService};
 $auth = new AuthService();
 $auth->requireRole('Super Admin');                     // page réservée au Super Admin
+$users = new UserService();
+$backups = new BackupService();
 
 $me = (string) $auth->user();
 $error = null; $form = ['username' => '', 'role' => 'Visualiseur', 'type' => 'permanent', 'expires' => '']; $diag = null;
@@ -12,15 +14,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
     if ($action === 'create') {
         $form = ['username' => trim((string) ($_POST['username'] ?? '')), 'role' => (string) ($_POST['role'] ?? ''), 'type' => (string) ($_POST['type'] ?? 'permanent'), 'expires' => (string) ($_POST['expires'] ?? '')];
-        $error = UserService::create($me, $form['username'], $form['role'], (string) ($_POST['password'] ?? ''), (string) ($_POST['confirm'] ?? ''), $form['type'], $form['expires']);
+        $error = $users->create($me, $form['username'], $form['role'], (string) ($_POST['password'] ?? ''), (string) ($_POST['confirm'] ?? ''), $form['type'], $form['expires']);
         if ($error === null) { header('Location: utilisateurs.php?ok=created'); exit(); }
     } elseif ($action === 'delete') {
-        $error = UserService::delete($me, trim((string) ($_POST['username'] ?? '')));
+        $error = $users->delete($me, trim((string) ($_POST['username'] ?? '')));
         if ($error === null) { header('Location: utilisateurs.php?ok=deleted'); exit(); }
     } elseif ($action === 'export' || $action === 'snapshot_dl') {
-        $st = UserService::store(); $json = null;
+        $st = $users->store(); $json = null;
         try {
-            if ($st && $action === 'export') { $json = (string) json_encode(BackupService::export($st), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT); }
+            if ($st && $action === 'export') { $json = (string) json_encode($backups->export($st), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT); }
             elseif ($st) { $json = $st->snapshot((string) ($_POST['id'] ?? '')); if ($json === null) { $error = 'Sauvegarde introuvable.'; } }
             else { $error = 'Aucun stockage configuré.'; }
         } catch (\Throwable $e) { error_log('[pharmaco][backup] export : ' . $e->getMessage()); $error = 'Export impossible : base injoignable.'; }
@@ -30,30 +32,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Content-Disposition: attachment; filename="pharmaco-sauvegarde-' . gmdate('Ymd-His') . '.json"'); echo $json; exit();
         }
     } elseif ($action === 'import') {
-        $f = $_FILES['backup'] ?? null; $st = UserService::store();
+        $f = $_FILES['backup'] ?? null; $st = $users->store();
         if (!$st) { $error = 'Aucun stockage configuré.'; }
         elseif (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file((string) $f['tmp_name'])) { $error = 'Choisissez un fichier de sauvegarde (.json).'; }
         else {
-            $r = BackupService::import($st, (string) file_get_contents($f['tmp_name']), $me);
+            $r = $backups->import($st, (string) file_get_contents($f['tmp_name']), $me);
             if ($r['error'] === null) { header('Location: utilisateurs.php?ok=restored&u=' . $r['users'] . '&s=' . $r['subscriptions'] . '&p=' . $r['payments'] . '&k=' . $r['skipped']); exit(); }
             $error = $r['error'];
         }
     } elseif ($action === 'snapshot_now') {
-        $st = UserService::store();
-        try { if ($st) { BackupService::snapshot($st, $me); header('Location: utilisateurs.php?ok=snapshot'); exit(); } $error = 'Aucun stockage configuré.'; }
+        $st = $users->store();
+        try { if ($st) { $backups->snapshot($st, $me); header('Location: utilisateurs.php?ok=snapshot'); exit(); } $error = 'Aucun stockage configuré.'; }
         catch (\Throwable $e) { error_log('[pharmaco][backup] snapshot : ' . $e->getMessage()); $error = 'Sauvegarde impossible : base injoignable.'; }
     } elseif ($action === 'diag') {
-        $st = UserService::store();
+        $st = $users->store();
         try { $diag = $st ? $st->health() : ['error' => 'Aucun stockage configuré (TURSO_DATABASE_URL / TURSO_AUTH_TOKEN).']; }
         catch (\Throwable $e) { error_log('[pharmaco][users] diagnostic : ' . $e->getMessage()); $diag = ['error' => 'Stockage injoignable : ' . $e->getMessage()]; }
     } else { http_response_code(400); $error = 'Action inconnue.'; }
 }
 $ok = ['created' => 'Utilisateur créé.', 'deleted' => 'Utilisateur supprimé.', 'snapshot' => 'Sauvegarde enregistrée.',
        'restored' => 'Restauration terminée : ' . (int) ($_GET['u'] ?? 0) . ' compte(s), ' . (int) ($_GET['s'] ?? 0) . ' abonnement(s), ' . (int) ($_GET['p'] ?? 0) . ' transaction(s) ajouté(s) ; ' . (int) ($_GET['k'] ?? 0) . ' élément(s) déjà présent(s) ignoré(s).'][(string) ($_GET['ok'] ?? '')] ?? null;
-$snaps = []; try { $sst = UserService::store(); $snaps = $sst ? $sst->snapshots() : []; } catch (\Throwable $e) { error_log('[pharmaco][backup] liste : ' . $e->getMessage()); }
+$snaps = []; try { $sst = $users->store(); $snaps = $sst ? $sst->snapshots() : []; } catch (\Throwable $e) { error_log('[pharmaco][backup] liste : ' . $e->getMessage()); }
 
-$L = UserService::listAll();
-$subs = []; try { $subs = UserService::store() ? UserService::store()->subscriptions() : []; } catch (\Throwable $e) { error_log('[pharmaco][users] abonnements : ' . $e->getMessage()); }
+$L = $users->listAll();
+$subs = []; try { $subs = $users->store() ? $users->store()->subscriptions() : []; } catch (\Throwable $e) { error_log('[pharmaco][users] abonnements : ' . $e->getMessage()); }
 $page_title = 'Gestion des utilisateurs'; $active_page = 'utilisateurs';
 include __DIR__ . '/_layout.php';
 $roleDesc = ['Super Admin' => 'Accès complet, gestion des utilisateurs', 'Analyste' => 'Consultation et actualisation des données', 'Visualiseur' => 'Consultation seule', 'VIP' => 'Module payant (SitRep, Point de situation) après abonnement'];
@@ -74,8 +76,8 @@ $roleDesc = ['Super Admin' => 'Accès complet, gestion des utilisateurs', 'Analy
       <tr>
         <td><strong><?= h($u['username']) ?></strong><?= $self ? ' <span class="muted">(vous)</span>' : '' ?></td>
         <td><?= h($u['role']) ?></td>
-        <td><?php if (!empty($u['expires_at'])): ?><span class="lvl lvl2">Limité</span> <span class="muted">expire le <?= h(UserService::localTime($u['expires_at'])) ?></span><?php else: ?><span class="lvl lvl1">Permanent</span><?php endif; ?>
-          <?php if ($u['role'] === 'VIP'): $su = $subs[mb_strtolower($u['username'], 'UTF-8')] ?? null; ?><div class="muted"><?= $su && $su > gmdate('Y-m-d H:i:s') ? 'Abonnement jusqu’au ' . h(UserService::localTime($su)) : 'Aucun abonnement actif' ?></div><?php endif; ?></td>
+        <td><?php if (!empty($u['expires_at'])): ?><span class="lvl lvl2">Limité</span> <span class="muted">expire le <?= h($users->localTime($u['expires_at'])) ?></span><?php else: ?><span class="lvl lvl1">Permanent</span><?php endif; ?>
+          <?php if ($u['role'] === 'VIP'): $su = $subs[mb_strtolower($u['username'], 'UTF-8')] ?? null; ?><div class="muted"><?= $su && $su > gmdate('Y-m-d H:i:s') ? 'Abonnement jusqu’au ' . h($users->localTime($su)) : 'Aucun abonnement actif' ?></div><?php endif; ?></td>
         <td><?= $u['source'] === 'env' ? '<span class="muted">Configuration serveur</span>' : 'Base de données' ?></td>
         <td class="muted"><?= $u['created_at'] ? h($u['created_at']) . ' UTC' : '—' ?></td>
         <td class="muted"><?= h($u['created_by'] ?: '—') ?></td>

@@ -2,6 +2,9 @@
 declare(strict_types=1);
 namespace Pharmaco\Auth;
 
+use Pharmaco\Billing\PaymentService;
+use Pharmaco\Users\UserService;
+
 /**
  * Authentification SANS base de données.
  *  - Comptes : variable d'environnement APP_USERS_JSON  [{"username","hash","role"}]  (hash = password_hash)
@@ -16,6 +19,13 @@ final class AuthService
     private const TTL = 28800;
 
     private ?array $session = null;
+    private UserService $users;
+    private PaymentService $payments;
+
+    public function __construct(?UserService $users = null, ?PaymentService $payments = null) {
+        $this->users = $users ?? new UserService();
+        $this->payments = $payments ?? new PaymentService($this->users);
+    }
 
     private static function secret(): string {
         $s = env_get('APP_SECRET');
@@ -75,7 +85,7 @@ final class AuthService
     }
 
     /** Comptes de connexion : base de données (Turso) + APP_USERS_JSON. */
-    private static function users(): array { return \Pharmaco\Users\UserService::credentials(); }
+    private function users(): array { return $this->users->credentials(); }
 
     // ── Session ───────────────────────────────────────────────────────────────
     public function session(): ?array {
@@ -108,13 +118,13 @@ final class AuthService
     }
 
     public function requireLogin(string $zone = 'std'): void {
-        if (!$this->session() || !\Pharmaco\Users\UserService::stillValid((string) $this->user())) {
+        if (!$this->session() || !$this->users->stillValid((string) $this->user())) {
             if ($this->session()) { $this->logout(); }          // compte supprimé : session révoquée
             header('Location: /Login.php'); exit();
         }
         if (!$this->allows($zone)) { http_response_code(403); header('Location: /access_denied.php'); exit(); }
         // Compte VIP sans abonnement actif : toujours redirigé vers la page de paiement.
-        if ($this->role() === 'VIP' && $zone !== 'billing' && !\Pharmaco\Billing\PaymentService::isActive((string) $this->user())) {
+        if ($this->role() === 'VIP' && $zone !== 'billing' && !$this->payments->isActive((string) $this->user())) {
             header('Location: /paiement.php'); exit();
         }
     }
@@ -126,23 +136,30 @@ final class AuthService
     // ── Connexion ─────────────────────────────────────────────────────────────
     /** @return string|null message d'erreur, null si succès */
     public function attempt(string $username, string $password): ?string {
-        // Verrou souple (cookie signé) + délai constant : limite le brute-force sans base de données.
-        // Un blocage serveur (WAF Vercel) est recommandé en complément — voir README.
+        // Verrou côté serveur (IP + cache disque) + verrou cookie client + délai constant.
+        // Le verrou serveur empêche la suppression du cookie PH_LF par l'attaquant.
+        $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+        $sl = self::readServerLock($ip);
+        if ($sl['n'] >= 5 && $sl['t'] > time() - 900) { return 'Trop de tentatives. Réessayez dans 15 minutes.'; }
+
         $lf = self::readLock();
         if ($lf['n'] >= 5 && $lf['t'] > time() - 900) { return 'Trop de tentatives. Réessayez dans 15 minutes.'; }
 
         usleep(random_int(300000, 600000));
-        $users = self::users();
+        $users = $this->users->credentials();
         $u = $users[strtolower($username)] ?? null;
         $ok = password_verify($password, $u['hash'] ?? '$2y$10$usesomesillystringforsaltuQ3m3o3ZyqkVJ7k0mR8mV1l6w5p9x2a') && $u !== null;
         if (!$ok) {
             error_log('[pharmaco][auth] échec : ' . ($u === null ? 'utilisateur inconnu (' . count($users) . ' compte(s) chargé(s))' : 'mot de passe différent du hash'));
+            $sn = ($sl['t'] > time() - 900 ? $sl['n'] : 0) + 1;
             $n = ($lf['t'] > time() - 900 ? $lf['n'] : 0) + 1;
+            self::writeServerLock($ip, $sn);
             $payload = self::b64e(json_encode(['n' => $n, 't' => time()]));
             self::setCookie('PH_LF', $payload . '.' . self::sign('lf' . $payload), time() + 900);
             return 'Identifiant ou mot de passe incorrect.';
         }
         self::setCookie('PH_LF', '', time() - 3600);
+        self::writeServerLock($ip, 0);
         $p = self::b64e(json_encode(['u' => $u['name'], 'r' => $u['role'], 'sid' => bin2hex(random_bytes(16)), 'exp' => time() + self::TTL]));
         self::setCookie(self::COOKIE, $p . '.' . self::sign($p), time() + self::TTL);
         $this->session = null;
@@ -158,6 +175,18 @@ final class AuthService
             }
         }
         return ['n' => 0, 't' => 0];
+    }
+    private static function serverLockFile(string $ip): string { return cache_dir() . '/auth_lock_' . md5($ip) . '.json'; }
+    private static function readServerLock(string $ip): array {
+        $f = self::serverLockFile($ip);
+        if (!is_file($f)) { return ['n' => 0, 't' => 0]; }
+        $d = json_decode((string) @file_get_contents($f), true);
+        if (!is_array($d)) { return ['n' => 0, 't' => 0]; }
+        return ['n' => (int) ($d['n'] ?? 0), 't' => (int) ($d['t'] ?? 0)];
+    }
+    private static function writeServerLock(string $ip, int $n): void {
+        $f = self::serverLockFile($ip);
+        @file_put_contents($f, json_encode(['n' => $n, 't' => time()]), LOCK_EX);
     }
     public function logout(): void {
         self::setCookie(self::COOKIE, '', time() - 3600);
@@ -181,7 +210,7 @@ final class AuthService
         return '<input type="hidden" name="csrf" value="' . h($this->csrfToken()) . '">';
     }
     public function csrfCheck(): void {
-        $sent = $_POST['csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+        $sent = $_POST['csrf'] ?? ($_GET['csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
         if (!is_string($sent) || !hash_equals($this->csrfToken(), $sent)) {
             http_response_code(403);
             exit('Requête refusée (jeton CSRF invalide). Rechargez la page et réessayez.');
