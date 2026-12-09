@@ -44,7 +44,7 @@ final class TursoUserStore implements UserStore
         $r = $this->run([
             ['SELECT username, password_hash, role, created_at, created_by, expires_at FROM app_users ORDER BY username_lc', []],
         ]);
-        return array_map(static fn(array $x) => ['username' => $x[0], 'hash' => $x[1], 'role' => $x[2], 'created_at' => $x[3], 'created_by' => $x[4], 'expires_at' => ($x[5] ?? '') === '' ? null : $x[5]], $r[1]['rows']);
+        return array_map(static fn(array $x) => ['username' => $x[0], 'hash' => $x[1], 'role' => $x[2], 'created_at' => $x[3], 'created_by' => $x[4], 'expires_at' => ($x[5] ?? '') === '' ? null : $x[5]], $r[0]['rows']);
     }
 
     /** Supprime définitivement les comptes expirés (appel explicite, ex. maintenance/cron). @return int nombre de comptes supprimés */
