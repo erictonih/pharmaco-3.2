@@ -13,7 +13,7 @@ function t(string $name, $got, $want): void {
 }
 $exp = json_decode((string) file_get_contents(__DIR__ . '/fixtures/expected.json'), true);
 $src = new FixtureSheetsSource(__DIR__ . '/fixtures/mpox_synthetic.json');
-$ds  = MpoxDataset::load($src);
+$ds  = (new MpoxDataset())->load($src);
 
 echo "Contexte typé (ServiceFactory)\n";
 putenv('SHEETS_FIXTURE=' . __DIR__ . '/fixtures/mpox_synthetic.json');
@@ -26,16 +26,16 @@ t('contexte sans filtre : filtres vides', $ctx->filters, []);
 t('contexte : régions distinctes chargées', count($ctx->regions) > 0, true);
 
 echo "Normalisation\n";
-t('parseDate 1/1/2026', MpoxDataset::parseDate('1/1/2026'), '2026-01-01');
-t('parseDate 24/12/2025', MpoxDataset::parseDate('24/12/2025'), '2025-12-24');
-t('parseDate ISO', MpoxDataset::parseDate('2026-02-03'), '2026-02-03');
-t('parseDate serial 46023', MpoxDataset::parseDate('46023'), '2026-01-01');
-t('parseDate invalide', MpoxDataset::parseDate('31/02/2026'), null);
-t('parseDate texte', MpoxDataset::parseDate('pas une date'), null);
-t('clé district accents', MpoxDataset::key('Antananarivo-Nord'), 'antananarivonord');
-t('alias Mahajanga II', MpoxDataset::key('Mahajanga II'), 'mahajangarural');
-t('alias Toliara 1', MpoxDataset::key('Toliara 1'), 'toliaryurban');
-foreach ([[0,'<1 an'],[1,'1-4 ans'],[4,'1-4 ans'],[5,'5-14 ans'],[14,'5-14 ans'],[15,'15-49 ans'],[49,'15-49 ans'],[50,'50+ ans'],[80,'50+ ans']] as [$a,$g]) { t("tranche $a ans", MpoxDataset::ageGroup($a), $g); }
+t('parseDate 1/1/2026', (new MpoxDataset())->parseDate('1/1/2026'), '2026-01-01');
+t('parseDate 24/12/2025', (new MpoxDataset())->parseDate('24/12/2025'), '2025-12-24');
+t('parseDate ISO', (new MpoxDataset())->parseDate('2026-02-03'), '2026-02-03');
+t('parseDate serial 46023', (new MpoxDataset())->parseDate('46023'), '2026-01-01');
+t('parseDate invalide', (new MpoxDataset())->parseDate('31/02/2026'), null);
+t('parseDate texte', (new MpoxDataset())->parseDate('pas une date'), null);
+t('clé district accents', (new MpoxDataset())->key('Antananarivo-Nord'), 'antananarivonord');
+t('alias Mahajanga II', (new MpoxDataset())->key('Mahajanga II'), 'mahajangarural');
+t('alias Toliara 1', (new MpoxDataset())->key('Toliara 1'), 'toliaryurban');
+foreach ([[0,'<1 an'],[1,'1-4 ans'],[4,'1-4 ans'],[5,'5-14 ans'],[14,'5-14 ans'],[15,'15-49 ans'],[49,'15-49 ans'],[50,'50+ ans'],[80,'50+ ans']] as [$a,$g]) { t("tranche $a ans", (new MpoxDataset())->ageGroup($a), $g); }
 t('lignes lues (168 valides + 1 date illisible)', count($ds->cases), $exp['parsed_total'] + $exp['bad_rows']);
 t('aucune donnée nominative dans les cas', array_key_exists('NOM PRENOMS', $ds->cases[0]) || str_contains(json_encode($ds->cases), 'FICTIF'), false);
 
@@ -65,8 +65,8 @@ t('référence = dernière notification', $al['reference_date'], $exp['last']);
 t('foyer détecté en premier', $al['alerts'][0]['district'] ?? null, 'Mahajanga I');
 t('cas récents du foyer', $al['alerts'][0]['recent'] ?? null, $exp['mahajanga_recent']);
 t('niveau critique', $al['alerts'][0]['level'] ?? null, 3);
-t('poisson P(X>=1 | 1) ≈ 0.632', round(OutbreakAlertService::poissonTail(1, 1.0), 3), 0.632);
-t('poisson P(X>=5 | 2) ≈ 0.053', round(OutbreakAlertService::poissonTail(5, 2.0), 3), 0.053);
+t('poisson P(X>=1 | 1) ≈ 0.632', round((new OutbreakAlertService($ds))->poissonTail(1, 1.0), 3), 0.632);
+t('poisson P(X>=5 | 2) ≈ 0.053', round((new OutbreakAlertService($ds))->poissonTail(5, 2.0), 3), 0.053);
 
 echo "Qualité\n";
 $q = (new DataQualityService($ds))->report();
@@ -79,14 +79,14 @@ t('filtre district', count(array_filter($f->cases, fn($c) => $c['district'] !== 
 t('filtre période', count($ds->filter(['from' => '2026-03-25'])->cases) > 0, true);
 
 echo "Statistiques symptômes (OR / p-value)\n";
-$or30 = SymptomAnalytics::oddsRatio(30, 20, 15, 35);
+$or30 = (new SymptomAnalytics($ds))->oddsRatio(30, 20, 15, 35);
 $resA = (new SymptomAnalytics($ds))->build('eruption');
 t('oddsRatio(30,20,15,35) = 3,5', round($or30['or'], 2), 3.5);
 t('IC95 % OR(30,20,15,35) ≈ 1,53', round($or30['lo'], 2), 1.53);
 t('IC95 % OR(30,20,15,35) ≈ 8,01', round($or30['hi'], 2), 8.01);
-t('fisher2x2 : association parfaite -> p ≈ 0', SymptomAnalytics::fisher2x2(10, 0, 0, 90) < 0.001, true);
-t('fisher2x2 : pas d’association -> p > 0,05', SymptomAnalytics::fisher2x2(2, 8, 8, 82) > 0.05, true);
-t('fisher2x2 : dégénéré -> 1', SymptomAnalytics::fisher2x2(10, 0, 0, 0), 1.0);
+t('fisher2x2 : association parfaite -> p ≈ 0', (new SymptomAnalytics($ds))->fisher2x2(10, 0, 0, 90) < 0.001, true);
+t('fisher2x2 : pas d’association -> p > 0,05', (new SymptomAnalytics($ds))->fisher2x2(2, 8, 8, 82) > 0.05, true);
+t('fisher2x2 : dégénéré -> 1', (new SymptomAnalytics($ds))->fisher2x2(10, 0, 0, 0), 1.0);
 t('assoc : paire expose OR / IC95 / p-value', array_key_exists('or', $resA['assoc']['pairs'][0]) && array_key_exists('or_lo', $resA['assoc']['pairs'][0]) && array_key_exists('or_hi', $resA['assoc']['pairs'][0]) && array_key_exists('p_value', $resA['assoc']['pairs'][0]), true);
 t('export CSV : en-tête section assoc (OR / p-value)', str_contains(SymptomReportExport::csv($resA, 'assoc', [], 'eric'), 'Odds Ratio') && str_contains(SymptomReportExport::csv($resA, 'assoc', [], 'eric'), 'IC95 % OR') && str_contains(SymptomReportExport::csv($resA, 'assoc', [], 'eric'), 'P-value'), true);
 

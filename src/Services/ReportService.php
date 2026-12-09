@@ -16,7 +16,7 @@ final class ReportService
     public function __construct(private MpoxDataset $full) {}
 
     /** Code semaine ISO : S41_2026. */
-    public static function weekCode(string $date): string {
+    public function weekCode(string $date): string {
         $d = new DateTimeImmutable($date); return 'S' . $d->format('W') . '_' . $d->format('o');
     }
 
@@ -35,7 +35,7 @@ final class ReportService
         $recent = $this->full->filter(['from' => $recentFrom, 'to' => $to]);
         $day    = $this->full->filter(['from' => $to, 'to' => $to]);
 
-        $cum = self::counts($ds->cases);
+        $cum = $this->counts($ds->cases);
         $deaths = array_values(array_filter($ds->cases, fn($c) => $c['outcome'] === 'deceased'));
         usort($deaths, fn($a, $b) => strcmp((string) $a['death_date'], (string) $b['death_date']));
         $confDeaths = array_filter($deaths, fn($c) => $c['status'] === 'confirmed');
@@ -67,8 +67,8 @@ final class ReportService
         return [
             'empty' => false, 'from' => $from, 'to' => $to, 'data_first' => $first, 'data_last' => $last,
             'recent_from' => $recentFrom,
-            'label' => ['from' => self::weekCode($from), 'to' => self::weekCode($to), 'recent_from' => self::weekCode($recentFrom)],
-            'day'   => ['date' => $to, 'counts' => self::counts($day->cases), 'deaths' => count(array_filter($deaths, fn($c) => $c['death_date'] === $to)), 'deaths_confirmed' => count(array_filter($deaths, fn($c) => $c['death_date'] === $to && $c['status'] === 'confirmed'))],
+            'label' => ['from' => $this->weekCode($from), 'to' => $this->weekCode($to), 'recent_from' => $this->weekCode($recentFrom)],
+            'day'   => ['date' => $to, 'counts' => $this->counts($day->cases), 'deaths' => count(array_filter($deaths, fn($c) => $c['death_date'] === $to)), 'deaths_confirmed' => count(array_filter($deaths, fn($c) => $c['death_date'] === $to && $c['status'] === 'confirmed'))],
             'cumul' => $cum + [
                 'recovered' => count(array_filter($ds->cases, fn($c) => $c['outcome'] === 'favorable')),
                 'deaths_confirmed' => $nd,
@@ -81,19 +81,19 @@ final class ReportService
                 'date' => $c['death_date'], 'district' => $c['district'], 'n' => 1, 'age' => $c['age_label'],
                 'sex' => $c['sex'] === 'U' ? '' : $c['sex'], 'comorbidity' => $c['comorbidity'], 'confirmed' => $c['status'] === 'confirmed',
             ], $deaths),
-            'daily_period' => self::daily($ds->cases, $from, $to),
-            'daily_recent' => self::daily($recent->cases, $recentFrom, $to),
-            'recent' => self::counts($recent->cases),
+            'daily_period' => $this->daily($ds->cases, $from, $to),
+            'daily_recent' => $this->daily($recent->cases, $recentFrom, $to),
+            'recent' => $this->counts($recent->cases),
             'regions' => $this->regionTable($recent->cases),
             'age_sex' => $this->ageSex($recent->cases),
             'map' => $map, 'map_day' => $mapDay,
-            'kpi' => ['recent_confirmed' => $rc, 'cumul_confirmed' => $cum['confirmed'], 'districts_active' => count($active), 'districts_touched' => count($touched), 'day_confirmed' => self::counts($day->cases)['confirmed']],
+            'kpi' => ['recent_confirmed' => $rc, 'cumul_confirmed' => $cum['confirmed'], 'districts_active' => count($active), 'districts_touched' => count($touched), 'day_confirmed' => $this->counts($day->cases)['confirmed']],
             'hotspots' => $hotspots,
         ];
     }
 
     /** @param array<int,array<string,mixed>> $cases */
-    public static function counts(array $cases): array {
+    public function counts(array $cases): array {
         $o = ['total' => 0, 'sampled' => 0, 'tested' => 0, 'confirmed' => 0, 'negative' => 0, 'inconclusive' => 0, 'suspect' => 0, 'probable' => 0];
         foreach ($cases as $c) {
             $o['total']++;
@@ -112,7 +112,7 @@ final class ReportService
     }
 
     /** Série continue jour par jour (jours sans cas = 0). */
-    private static function daily(array $cases, string $from, string $to): array {
+    private function daily(array $cases, string $from, string $to): array {
         $n = []; $c = [];
         foreach ($cases as $x) { if ($x['date'] === null) { continue; } $n[$x['date']] = ($n[$x['date']] ?? 0) + 1; if ($x['status'] === 'confirmed') { $c[$x['date']] = ($c[$x['date']] ?? 0) + 1; } }
         $out = ['dates' => [], 'notified' => [], 'confirmed' => []];
@@ -124,14 +124,14 @@ final class ReportService
 
     private function regionTable(array $cases): array {
         $rows = [];
-        foreach ($this->full->distinct('region') as $r) { $rows[$r] = ['region' => $r] + self::counts([]); }
-        foreach ($cases as $c) { if ($c['region'] === 'Non renseigné') { $rows['Non renseigné'] ??= ['region' => 'Non renseigné'] + self::counts([]); } }
+        foreach ($this->full->distinct('region') as $r) { $rows[$r] = ['region' => $r] + $this->counts([]); }
+        foreach ($cases as $c) { if ($c['region'] === 'Non renseigné') { $rows['Non renseigné'] ??= ['region' => 'Non renseigné'] + $this->counts([]); } }
         $by = [];
         foreach ($cases as $c) { $by[$c['region']][] = $c; }
-        foreach ($by as $r => $cs) { $rows[$r] = ['region' => $r] + self::counts($cs); }
+        foreach ($by as $r => $cs) { $rows[$r] = ['region' => $r] + $this->counts($cs); }
         $list = array_values($rows);
         usort($list, fn($a, $b) => [$b['confirmed'], $b['total'], $a['region']] <=> [$a['confirmed'], $a['total'], $b['region']]);
-        return ['rows' => $list, 'total' => ['region' => 'Total'] + self::counts($cases)];
+        return ['rows' => $list, 'total' => ['region' => 'Total'] + $this->counts($cases)];
     }
 
     private function ageSex(array $cases): array {

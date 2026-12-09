@@ -38,14 +38,14 @@ final class MpoxDataset
     public array $cases = [];
     public array $meta = [];
 
-    public static function load(SheetsSource $source, bool $force = false): self {
+    public function load(SheetsSource $source, bool $force = false): self {
         $res = $source->fetch(array_values(self::COLUMNS), $force);
         $ds = new self();
         $inv = array_flip(self::COLUMNS);
         foreach ($res['rows'] as $raw) {
             $r = [];
             foreach ($raw as $header => $v) { $r[$inv[$header] ?? $header] = $v; }
-            $ds->cases[] = self::normalize($r);
+            $ds->cases[] = $this->normalize($r);
         }
         $ds->meta = [
             'rows' => count($ds->cases), 'fetched_at' => $res['fetched_at'], 'stale' => (bool) $res['stale'],
@@ -54,7 +54,7 @@ final class MpoxDataset
         return $ds;
     }
 
-    public static function fromCases(array $cases, array $meta = []): self {
+    public function fromCases(array $cases, array $meta = []): self {
         $d = new self(); $d->cases = array_values($cases); $d->meta = $meta + ['rows' => count($cases)]; return $d;
     }
 
@@ -70,7 +70,7 @@ final class MpoxDataset
             if (!empty($f['sex'])      && $c['sex']      !== $f['sex'])      { return false; }
             return true;
         });
-        return self::fromCases($out, $this->meta);
+        return $this->fromCases($out, $this->meta);
     }
 
     /** Dernière date de notification connue (référence temporelle des analyses, indépendante de « aujourd'hui »). */
@@ -89,12 +89,12 @@ final class MpoxDataset
     }
 
     // ── Normalisation ────────────────────────────────────────────────────────
-    private static function normalize(array $r): array {
+    private function normalize(array $r): array {
         $g = static fn(string $k): string => trim((string) ($r[$k] ?? ''));
         $lo = static fn(string $s): string => mb_strtolower($s, 'UTF-8');
 
         $classif = $lo($g('classification')); $concl = $lo($g('conclusion'));
-        $status = self::status($classif) ?? self::status($concl) ?? 'unknown';
+        $status = $this->status($classif) ?? $this->status($concl) ?? 'unknown';
 
         $evol = $lo($g('evolution')); $dc = $lo($g('deces'));
         $dead = str_starts_with($dc, 'oui') || str_contains($evol, 'décédé') || str_contains($evol, 'decede') || str_contains($evol, 'dcd') || $g('date_deces') !== '';
@@ -110,7 +110,7 @@ final class MpoxDataset
         $age = is_numeric(str_replace(',', '.', $g('age'))) ? (int) round((float) str_replace(',', '.', $g('age'))) : null;
         if ($age !== null && ($age < 0 || $age > 120)) { $age = null; }
 
-        $date = self::parseDate($g('date_notif'));
+        $date = $this->parseDate($g('date_notif'));
         $iso = null; $ym = null;
         if ($date) { $d = new DateTimeImmutable($date); $iso = $d->format('o') . '-W' . $d->format('W'); $ym = $d->format('Y-m'); }
 
@@ -123,23 +123,23 @@ final class MpoxDataset
             'date' => $date, 'ym' => $ym, 'week' => $iso,
             'region' => $region !== '' ? $region : 'Non renseigné',
             'district' => $district !== '' ? $district : 'Non renseigné',
-            'district_key' => self::key($district), 'commune' => $g('commune'),
+            'district_key' => $this->key($district), 'commune' => $g('commune'),
             'status' => $status, 'outcome' => $outcome, 'sex' => $sex,
-            'age' => $age, 'age_group' => self::ageGroup($age),
+            'age' => $age, 'age_group' => $this->ageGroup($age),
             'hospitalised' => $yes($lo($g('hospit'))), 'icu' => $yes($lo($g('icu'))),
             'sampled' => $yes($lo($g('prelev'))), 'lab' => $g('labo'),
             'clade' => $g('clade') !== '' ? $g('clade') : $g('genomique'),
             'hiv' => str_contains($vih, 'pos') || str_contains($vih, 'confirm') ? 'Positif' : (str_contains($vih, 'neg') || str_contains($vih, 'nég') ? 'Négatif' : 'Non renseigné'),
             'vaccinated' => $yes($vaccin) ? 'yes' : (str_starts_with($vaccin, 'non') ? 'no' : 'unknown'),
             'pregnant' => $yes($lo($g('enceinte'))), 'epi_link' => $yes($lo($g('lien'))),
-            'diag_date' => self::parseDate($g('date_diag')),
+            'diag_date' => $this->parseDate($g('date_diag')),
             'inconclusive' => $status === 'unknown' && (bool) preg_match('/non\s*concluant|ind[ée]termin|inconclu|douteux/u', $concl . ' ' . $classif),
-            'death_date' => $dead ? (self::parseDate($g('date_deces')) ?? $date) : null,
-            'age_label' => self::ageLabel($age, $g('age_mois')),
-            'comorbidity' => self::comorbidity($vih, $g('ist'), $g('remarques') . ' ' . $g('commentaires')),
+            'death_date' => $dead ? ($this->parseDate($g('date_deces')) ?? $date) : null,
+            'age_label' => $this->ageLabel($age, $g('age_mois')),
+            'comorbidity' => $this->comorbidity($vih, $g('ist'), $g('remarques') . ' ' . $g('commentaires')),
             // module clinique : texte libre brut (interne, jamais restitué) + dates
             'clin' => [$g('sympt'), $g('manif'), $g('autres')],
-            'onset' => self::parseDate($g('onset')), 'rash_date' => self::parseDate($g('rash')), 'prelev_date' => self::parseDate($g('prelev_date')),
+            'onset' => $this->parseDate($g('onset')), 'rash_date' => $this->parseDate($g('rash')), 'prelev_date' => $this->parseDate($g('prelev_date')),
             // valeurs brutes pour le contrôle qualité
             'raw_classification' => $g('classification'), 'raw_evolution' => $g('evolution'), 'raw_se' => $g('se'),
             'raw_date' => $g('date_notif'),
@@ -147,7 +147,7 @@ final class MpoxDataset
     }
 
     /** « 3 », « 5 mois » (nourrisson de moins d'un an) ou « — ». */
-    private static function ageLabel(?int $age, string $months): string {
+    private function ageLabel(?int $age, string $months): string {
         if ($age === null) { return '—'; }
         if ($age === 0 && is_numeric(str_replace(',', '.', $months))) {
             $m = (float) str_replace(',', '.', $months);
@@ -157,7 +157,7 @@ final class MpoxDataset
     }
 
     /** Comorbidités citées : PVVIH (statut VIH) + IST/pathologies repérées dans les colonnes IST et commentaires. */
-    private static function comorbidity(string $vih, string $ist, string $free): string {
+    private function comorbidity(string $vih, string $ist, string $free): string {
         $parts = [];
         if (str_contains($vih, 'pos') || str_contains($vih, 'confirm')) { $parts[] = 'PVVIH'; }
         $txt = mb_strtolower($ist . ' ' . $free, 'UTF-8');
@@ -167,7 +167,7 @@ final class MpoxDataset
         return $parts ? implode(' + ', $parts) : 'NON';
     }
 
-    private static function status(string $s): ?string {
+    private function status(string $s): ?string {
         if ($s === '') { return null; }
         if (str_contains($s, 'pos') || str_contains($s, 'confirm')) { return 'confirmed'; }
         if (str_contains($s, 'nég') || str_contains($s, 'neg')) { return 'negative'; }
@@ -176,13 +176,13 @@ final class MpoxDataset
         return null;
     }
 
-    public static function ageGroup(?int $a): string {
+    public function ageGroup(?int $a): string {
         if ($a === null) { return 'Non renseigné'; }
         return match (true) { $a < 1 => '<1 an', $a < 5 => '1-4 ans', $a < 15 => '5-14 ans', $a < 50 => '15-49 ans', default => '50+ ans' };
     }
 
     /** Accepte jj/mm/aaaa (1 ou 2 chiffres), aaaa-mm-jj et les numéros de série Sheets/Excel. Retourne Y-m-d ou null. */
-    public static function parseDate(string $s): ?string {
+    public function parseDate(string $s): ?string {
         $s = trim($s); if ($s === '') { return null; }
         if (preg_match('#^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})#', $s, $m)) {
             $y = (int) $m[3]; if ($y < 100) { $y += 2000; }
@@ -209,7 +209,7 @@ final class MpoxDataset
     ];
 
     /** Clé de comparaison (carte) : minuscules sans accents ni ponctuation, alias de districts appliqués. */
-    public static function key(string $s): string {
+    public function key(string $s): string {
         $s = mb_strtolower(trim($s), 'UTF-8');
         $t = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s);
         $s = $t !== false && $t !== '' ? $t : $s;

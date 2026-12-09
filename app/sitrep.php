@@ -17,7 +17,7 @@ if ($ctx->full) {
         // listes de semaines / mois proposées (de la dernière notification vers la première)
         for ($d = new DateTimeImmutable($sr['data_last']); $d->format('Y-m-d') >= date('Y-m-d', strtotime($sr['data_first'] . ' monday this week')); $d = $d->modify('-7 days')) {
             $mon = $d->modify('monday this week');
-            $weeks[$mon->format('o-\WW')] = explode('_', SitRepService::weekCode($mon->format('Y-m-d')))[0] . ' · ' . SitRepService::rangeLabel($mon->format('Y-m-d'), $mon->modify('+6 days')->format('Y-m-d'));
+            $weeks[$mon->format('o-\WW')] = explode('_', $svc->weekCode($mon->format('Y-m-d')))[0] . ' · ' . $svc->rangeLabel($mon->format('Y-m-d'), $mon->modify('+6 days')->format('Y-m-d'));
         }
         for ($d = (new DateTimeImmutable($sr['data_last']))->modify('first day of this month'); $d->format('Y-m-d') >= date('Y-m-01', strtotime($sr['data_first'])); $d = $d->modify('-1 month')) {
             $months[$d->format('Y-m')] = $d->format('m/Y');

@@ -15,23 +15,26 @@ final class SitRepService
 {
     private const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
-    public function __construct(private MpoxDataset $full) {}
+    public function __construct(private MpoxDataset $full) {
+        $this->report = new ReportService($this->full);
+    }
+    private ReportService $report;
 
-    public static function weekCode(string $date): string {
+    public function weekCode(string $date): string {
         $d = new DateTimeImmutable($date); return 'S' . $d->format('W') . '_' . $d->format('o');
     }
-    private static function mondayOf(string $date): string { return (new DateTimeImmutable($date))->modify('monday this week')->format('Y-m-d'); }
-    private static function longDate(string $iso, bool $year = true): string {
+    private function mondayOf(string $date): string { return (new DateTimeImmutable($date))->modify('monday this week')->format('Y-m-d'); }
+    private function longDate(string $iso, bool $year = true): string {
         $d = new DateTimeImmutable($iso); return $d->format('d') . ' ' . self::MOIS[(int) $d->format('n') - 1] . ($year ? ' ' . $d->format('Y') : '');
     }
 
     /** Libellé « 26 octobre au 01 novembre 2026 » / « 26 au 31 octobre 2026 » / « 29 décembre 2025 au 04 janvier 2026 ». */
-    public static function rangeLabel(string $a, string $b): string {
+    public function rangeLabel(string $a, string $b): string {
         $da = new DateTimeImmutable($a); $db = new DateTimeImmutable($b);
-        if ($a === $b) { return self::longDate($a); }
-        if ($da->format('Y-m') === $db->format('Y-m')) { return $da->format('d') . ' au ' . self::longDate($b); }
-        if ($da->format('Y') === $db->format('Y')) { return self::longDate($a, false) . ' au ' . self::longDate($b); }
-        return self::longDate($a) . ' au ' . self::longDate($b);
+        if ($a === $b) { return $this->longDate($a); }
+        if ($da->format('Y-m') === $db->format('Y-m')) { return $da->format('d') . ' au ' . $this->longDate($b); }
+        if ($da->format('Y') === $db->format('Y')) { return $this->longDate($a, false) . ' au ' . $this->longDate($b); }
+        return $this->longDate($a) . ' au ' . $this->longDate($b);
     }
 
     /**
@@ -51,7 +54,7 @@ final class SitRepService
             if ($week !== null && preg_match('/^(\d{4})-W(\d{2})$/', $week, $m) && (int) $m[2] >= 1 && (int) $m[2] <= 53) {
                 $a = (new DateTimeImmutable())->setISODate((int) $m[1], (int) $m[2]);
             } else {                                              // défaut : semaine ISO de la dernière notification
-                $a = new DateTimeImmutable(self::mondayOf($last));
+                $a = new DateTimeImmutable($this->mondayOf($last));
             }
             $f = $a->format('Y-m-d'); $t = $a->modify('+6 days')->format('Y-m-d');
         }
@@ -70,7 +73,7 @@ final class SitRepService
     }
 
     private function colLabel(string $mode, string $f, string $t): string {
-        if ($mode === 'week') { return explode('_', self::weekCode($f))[0]; }                       // S44
+        if ($mode === 'week') { return explode('_', $this->weekCode($f))[0]; }                       // S44
         if ($mode === 'month') { $d = new DateTimeImmutable($f); return ucfirst(self::MOIS[(int) $d->format('n') - 1]) . ' ' . $d->format('Y'); }
         return (new DateTimeImmutable($f))->format('d/m') . '–' . (new DateTimeImmutable($t))->format('d/m');
     }
@@ -97,7 +100,7 @@ final class SitRepService
         $cumC = $this->counts($cum->cases);
 
         // numéro du SitRep : nombre de semaines depuis la 1re semaine de notification (inclus) — modifiable
-        $weeks = intdiv((int) ((strtotime(self::mondayOf($t)) - strtotime(self::mondayOf($first))) / 86400), 7) + 1;
+        $weeks = intdiv((int) ((strtotime($this->mondayOf($t)) - strtotime($this->mondayOf($first))) / 86400), 7) + 1;
         $num = isset($opt['num']) && ctype_digit((string) $opt['num']) && (int) $opt['num'] > 0 ? (int) $opt['num'] : $weeks;
 
         // districts (confirmés)
@@ -116,8 +119,8 @@ final class SitRepService
         $deathsConfCum = count(array_filter($deathsCum, fn($c) => $c['status'] === 'confirmed'));
 
         $age = $this->ageSex($cum->cases);
-        $periodTxt = $mode === 'week' ? 'Semaine du ' . self::rangeLabel($f, $t) : ($mode === 'month' ? ucfirst(self::MOIS[(int) (new DateTimeImmutable($f))->format('n') - 1]) . ' ' . (new DateTimeImmutable($f))->format('Y') : 'Période du ' . self::rangeLabel($f, $t));
-        $cumLabel = self::weekCode($cumFrom) . ' à ' . self::weekCode($t);
+        $periodTxt = $mode === 'week' ? 'Semaine du ' . $this->rangeLabel($f, $t) : ($mode === 'month' ? ucfirst(self::MOIS[(int) (new DateTimeImmutable($f))->format('n') - 1]) . ' ' . (new DateTimeImmutable($f))->format('Y') : 'Période du ' . $this->rangeLabel($f, $t));
+        $cumLabel = $this->weekCode($cumFrom) . ' à ' . $this->weekCode($t);
 
         $res = [
             'empty' => false, 'mode' => $mode, 'from' => $f, 'to' => $t, 'cum_from' => $cumFrom,
@@ -156,19 +159,19 @@ final class SitRepService
     }
 
     /** @param array<int,array<string,mixed>> $cases */
-    public static function counts(array $cases): array { return ReportService::counts($cases); }
+    public function counts(array $cases): array { return $this->report->counts($cases); }
 
     /** Série hebdomadaire (semaines ISO, lundi → dimanche) : notifiés et confirmés. */
     private function weekly(array $cases, string $from, string $to): array {
         $n = []; $c = [];
         foreach ($cases as $x) {
             if ($x['date'] === null) { continue; }
-            $w = self::weekCode($x['date']); $n[$w] = ($n[$w] ?? 0) + 1;
+            $w = $this->weekCode($x['date']); $n[$w] = ($n[$w] ?? 0) + 1;
             if ($x['status'] === 'confirmed') { $c[$w] = ($c[$w] ?? 0) + 1; }
         }
         $out = ['weeks' => [], 'notified' => [], 'confirmed' => []];
-        for ($d = new DateTimeImmutable(self::mondayOf($from)), $end = new DateTimeImmutable($to); $d <= $end; $d = $d->modify('+7 days')) {
-            $w = self::weekCode($d->format('Y-m-d'));
+        for ($d = new DateTimeImmutable($this->mondayOf($from)), $end = new DateTimeImmutable($to); $d <= $end; $d = $d->modify('+7 days')) {
+            $w = $this->weekCode($d->format('Y-m-d'));
             $out['weeks'][] = $w; $out['notified'][] = $n[$w] ?? 0; $out['confirmed'][] = $c[$w] ?? 0;
         }
         return $out;
@@ -197,7 +200,7 @@ final class SitRepService
     private function narrative(array $r, array $cum, array $curCases): array {
         $c = $r['circles'];
         $pl = fn(int $n, string $s, ?string $p = null) => $n . ' ' . ($n > 1 ? ($p ?? $s . 's') : $s);
-        $head = $r['mode'] === 'week' ? 'Au cours de la semaine ' . explode('_', self::weekCode($r['from']))[0] . ' (' . self::rangeLabel($r['from'], $r['to']) . ')' : 'Au cours de la période du ' . self::rangeLabel($r['from'], $r['to']);
+        $head = $r['mode'] === 'week' ? 'Au cours de la semaine ' . explode('_', $this->weekCode($r['from']))[0] . ' (' . $this->rangeLabel($r['from'], $r['to']) . ')' : 'Au cours de la période du ' . $this->rangeLabel($r['from'], $r['to']);
         $p1 = $c['notified'] <= 1 ? $head . ', ' . $c['notified'] . ' cas a été notifié' : $head . ', ' . $c['notified'] . ' cas ont été notifiés';
         $bits = [];
         if ($c['confirmed']) { $bits[] = $pl($c['confirmed'], 'confirmé'); }

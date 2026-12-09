@@ -17,7 +17,7 @@ final class ServiceFactory
         $f = [];
         foreach (['from', 'to'] as $k) { if (!empty($query[$k]) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $query[$k])) { $f[$k] = (string) $query[$k]; } }
         try {
-            $full = MpoxDataset::load(self::source(), $force);
+            $full = (new MpoxDataset())->load(self::source(), $force);
         } catch (\Throwable $e) {
             $error = 'Impossible de lire le Google Sheet. Vérifiez la configuration (GOOGLE_SA_JSON_B64, partage du Sheet avec le compte de service, onglet).';
             error_log('[pharmaco] ' . $e->getMessage());

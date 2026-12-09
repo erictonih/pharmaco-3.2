@@ -29,7 +29,7 @@ final class SymptomAnalytics
 
     // ── primitives statistiques ─────────────────────────────────────────────
     /** IC95 % de Wilson, en pourcentage. */
-    public static function wilson(int $k, int $n): ?array {
+    public function wilson(int $k, int $n): ?array {
         if ($n <= 0) { return null; }
         $z = 1.959964; $p = $k / $n; $z2 = $z * $z;
         $den = 1 + $z2 / $n; $ctr = ($p + $z2 / (2 * $n)) / $den;
@@ -37,24 +37,24 @@ final class SymptomAnalytics
         return [round(max(0, $ctr - $half) * 100, 1), round(min(1, $ctr + $half) * 100, 1)];
     }
     /** Percentile (méthode 7, interpolation linéaire) sur un tableau trié. */
-    public static function pct(array $sorted, float $p): float {
+    public function pct(array $sorted, float $p): float {
         $n = count($sorted); $h = ($n - 1) * $p; $lo = (int) floor($h); $hi = min($n - 1, $lo + 1);
         return $sorted[$lo] + ($h - $lo) * ($sorted[$hi] - $sorted[$lo]);
     }
     /** Cellule : k sur n, % + IC95 ; n = 0 → « — » (sup=true) ; sinon valeurs réelles (seuil DISPLAY_MIN). */
-    public static function cell(int $k, int $n): array {
+    public function cell(int $k, int $n): array {
         if ($n < self::DISPLAY_MIN || ($k > 0 && $k < self::DISPLAY_MIN)) { return ['k' => null, 'n' => $n < self::DISPLAY_MIN ? null : $n, 'pct' => null, 'lo' => null, 'hi' => null, 'sup' => true]; }
-        $w = self::wilson($k, $n);
+        $w = $this->wilson($k, $n);
         return ['k' => $k, 'n' => $n, 'pct' => round($k / $n * 100, 1), 'lo' => $w[0], 'hi' => $w[1], 'sup' => false];
     }
 
     /** Probabilité hypergériale P(X = x) pour un tableau 2×2 : P = C(r1, x) * C(n−r1, c1−x) / C(n, c1). Marges : r1 = ligne 1, c1 = colonne 1. */
-    private static function fisherProb(int $n, int $r1, int $c1, int $x): float {
+    private function fisherProb(int $n, int $r1, int $c1, int $x): float {
         $r2 = $n - $r1; $c2 = $n - $c1;
         if ($x < max(0, $c1 - $c2) || $x > min($r1, $c1)) { return 0.0; }
-        return (self::comb($r1, $x) * self::comb($r2, $c1 - $x)) / self::comb($n, $c1);
+        return ($this->comb($r1, $x) * $this->comb($r2, $c1 - $x)) / $this->comb($n, $c1);
     }
-    private static function comb(int $n, int $k): float {
+    private function comb(int $n, int $k): float {
         if ($k < 0 || $k > $n) { return 0.0; }
         if ($k > $n - $k) { $k = $n - $k; }
         $r = 1.0;
@@ -62,18 +62,18 @@ final class SymptomAnalytics
         return $r;
     }
     /** Test exact de Fisher (2×2, row-major : [n11 n12 ; n21 n22]) : p-value deux-côté = somme des probabilités ≤ probabilité observée. */
-    public static function fisher2x2(int $n11, int $n12, int $n21, int $n22): float {
+    public function fisher2x2(int $n11, int $n12, int $n21, int $n22): float {
         $n = $n11 + $n12 + $n21 + $n22; $r1 = $n11 + $n12; $c1 = $n11 + $n21;
         if ($n < 2 || $r1 < 1 || $c1 < 1) { return 1.0; }
         if ($r1 === $n || $c1 === $n) { return 1.0; }
-        $pObs = self::fisherProb($n, $r1, $c1, $n11);
+        $pObs = $this->fisherProb($n, $r1, $c1, $n11);
         if ($pObs <= 0.0) { return 0.0; }
         $p = 0.0; $xMin = max(0, $c1 - ($n - $r1)); $xMax = min($r1, $c1);
-        for ($x = $xMin; $x <= $xMax; $x++) { $px = self::fisherProb($n, $r1, $c1, $x); if ($px <= $pObs * (1 + 1e-9)) { $p += $px; } }
+        for ($x = $xMin; $x <= $xMax; $x++) { $px = $this->fisherProb($n, $r1, $c1, $x); if ($px <= $pObs * (1 + 1e-9)) { $p += $px; } }
         return min(1.0, $p);
     }
     /** Odds ratio (OR) + intervalle de confiance IC95 % (échelle log) pour un tableau 2×2 row-major [n11 n12 ; n21 n22]. */
-    public static function oddsRatio(int $n11, int $n12, int $n21, int $n22): array {
+    public function oddsRatio(int $n11, int $n12, int $n21, int $n22): array {
         $or = ($n11 > 0 && $n12 > 0 && $n21 > 0 && $n22 > 0) ? ($n11 * $n22) / ((float) $n12 * (float) $n21) : INF;
         $lo = $hi = null;
         if ($n11 > 0 && $n12 > 0 && $n21 > 0 && $n22 > 0) {
@@ -99,11 +99,11 @@ final class SymptomAnalytics
         $core = $this->ids(fn($s) => in_array($s['cat'], ['general', 'cutane', 'orl', 'digestif'], true) && empty($s['lesion_type']));
         $freq = $this->frequency($desc, $core);
         $ov = [
-            'n_total' => $nAll, 'n_desc' => $nD, 'desc_cell' => self::cell($nD, $nAll),
+            'n_total' => $nAll, 'n_desc' => $nD, 'desc_cell' => $this->cell($nD, $nAll),
             'n_confirmed' => count(array_filter($all, fn($r) => $r['c']['status'] === 'confirmed')),
             'top' => array_slice(array_values(array_filter($freq, fn($f) => !$f['cell']['sup'])), 0, 5),
-            'eruption' => self::cell($this->countPresent('eruption', $desc), $nD), 'fievre' => self::cell($this->countPresent('fievre', $desc), $nD),
-            'adenopathie' => self::cell($this->countPresent('adenopathie', $desc), $nD),
+            'eruption' => $this->cell($this->countPresent('eruption', $desc), $nD), 'fievre' => $this->cell($this->countPresent('fievre', $desc), $nD),
+            'adenopathie' => $this->cell($this->countPresent('adenopathie', $desc), $nD),
         ];
         return [
             'meta' => ['min_cell' => self::MIN_CELL, 'intimate' => $this->canIntimate, 'generated' => date('c'), 'n_total' => $nAll, 'n_desc' => $nD],
@@ -123,12 +123,12 @@ final class SymptomAnalytics
         foreach ($ids as $id) {
             $k = $this->countPresent($id, $desc); $abs = 0; foreach ($desc as $r) { if (isset($r['abs'][$id])) { $abs++; } }
             $bySex = []; foreach (['M' => 'Hommes', 'F' => 'Femmes'] as $sx => $lab) {
-                $sub = array_values(array_filter($desc, fn($r) => $r['c']['sex'] === $sx)); $bySex[$lab] = self::cell($this->countPresent($id, $sub), count($sub));
+                $sub = array_values(array_filter($desc, fn($r) => $r['c']['sex'] === $sx)); $bySex[$lab] = $this->cell($this->countPresent($id, $sub), count($sub));
             }
             $byAge = []; foreach (MpoxDataset::AGE_GROUPS as $g) {
-                $sub = array_values(array_filter($desc, fn($r) => $r['c']['age_group'] === $g)); $byAge[$g] = self::cell($this->countPresent($id, $sub), count($sub));
+                $sub = array_values(array_filter($desc, fn($r) => $r['c']['age_group'] === $g)); $byAge[$g] = $this->cell($this->countPresent($id, $sub), count($sub));
             }
-            $out[] = ['id' => $id, 'label' => $this->byId[$id]['label'], 'cat' => $this->byId[$id]['cat'], 'cell' => self::cell($k, $nD),
+            $out[] = ['id' => $id, 'label' => $this->byId[$id]['label'], 'cat' => $this->byId[$id]['cat'], 'cell' => $this->cell($k, $nD),
                       'raw_k' => $k, 'explicit_absent' => $abs, 'by_sex' => $bySex, 'by_age' => $byAge];
         }
         usort($out, fn($a, $b) => $b['raw_k'] <=> $a['raw_k'] ?: strcmp($a['label'], $b['label']));
@@ -148,10 +148,10 @@ final class SymptomAnalytics
                 if ($ab < self::MIN_CELL) { continue; }
                 $union = $freqK[$a] + $freqK[$b] - $ab;
                 $n11 = $ab; $n12 = $freqK[$a] - $ab; $n21 = $freqK[$b] - $ab; $n22 = $nD - $freqK[$a] - $freqK[$b] + $ab;   // tableaux 2×2 : ligne « A présent », colonne « B présent »
-                $or = self::oddsRatio($n11, $n12, $n21, $n22);
-                $pairs[] = ['a' => $this->byId[$a]['label'], 'b' => $this->byId[$b]['label'], 'cell' => self::cell($ab, $nD),
-                            'jaccard' => round($ab / $union, 3), 'b_given_a' => self::cell($ab, $freqK[$a]), 'a_given_b' => self::cell($ab, $freqK[$b]),
-                            'or' => $or['or'], 'or_lo' => $or['lo'], 'or_hi' => $or['hi'], 'p_value' => self::fisher2x2($n11, $n12, $n21, $n22), '_k' => $ab];
+                $or = $this->oddsRatio($n11, $n12, $n21, $n22);
+                $pairs[] = ['a' => $this->byId[$a]['label'], 'b' => $this->byId[$b]['label'], 'cell' => $this->cell($ab, $nD),
+                            'jaccard' => round($ab / $union, 3), 'b_given_a' => $this->cell($ab, $freqK[$a]), 'a_given_b' => $this->cell($ab, $freqK[$b]),
+                            'or' => $or['or'], 'or_lo' => $or['lo'], 'or_hi' => $or['hi'], 'p_value' => $this->fisher2x2($n11, $n12, $n21, $n22), '_k' => $ab];
             }
         }
         usort($pairs, fn($x, $y) => $y['_k'] <=> $x['_k'] ?: strcmp($x['a'] . $x['b'], $y['a'] . $y['b']));
@@ -166,7 +166,7 @@ final class SymptomAnalytics
         arsort($prof); $profiles = [];
         foreach (array_slice($prof, 0, 12, true) as $key => $k) {
             if ($k < self::MIN_CELL) { continue; }
-            $profiles[] = ['signs' => array_map(fn($id) => $this->byId[$id]['label'], explode('|', $key)), 'cell' => self::cell($k, $nD)];
+            $profiles[] = ['signs' => array_map(fn($id) => $this->byId[$id]['label'], explode('|', $key)), 'cell' => $this->cell($k, $nD)];
         }
         return ['pairs' => $pairs, 'profiles' => $profiles, 'profile_basis' => array_map(fn($id) => $this->byId[$id]['label'], $top)];
     }
@@ -181,9 +181,9 @@ final class SymptomAnalytics
         $res = ['n_valid' => $n, 'n_missing' => $miss, 'n_negative' => $neg, 'n_over' => $big, 'max_allowed' => self::MAX_DELAY,
                 'median' => null, 'p25' => null, 'p75' => null, 'min' => null, 'max' => null, 'bins' => []];
         if ($n >= self::DISPLAY_MIN) {
-            $res = array_merge($res, ['median' => round(self::pct($v, .5), 1), 'p25' => round(self::pct($v, .25), 1), 'p75' => round(self::pct($v, .75), 1), 'min' => $v[0], 'max' => $v[$n - 1]]);
+            $res = array_merge($res, ['median' => round($this->pct($v, .5), 1), 'p25' => round($this->pct($v, .25), 1), 'p75' => round($this->pct($v, .75), 1), 'min' => $v[0], 'max' => $v[$n - 1]]);
             foreach ([['0-2 j', 0, 2], ['3-6 j', 3, 6], ['7-13 j', 7, 13], ['14-20 j', 14, 20], ['21+ j', 21, PHP_INT_MAX]] as [$lab, $lo, $hi]) {
-                $k = count(array_filter($v, fn($x) => $x >= $lo && $x <= $hi)); $res['bins'][] = ['label' => $lab, 'cell' => self::cell($k, $n)];
+                $k = count(array_filter($v, fn($x) => $x >= $lo && $x <= $hi)); $res['bins'][] = ['label' => $lab, 'cell' => $this->cell($k, $n)];
             }
         }
         return $res;
@@ -206,11 +206,11 @@ final class SymptomAnalytics
 
     private function lesions(array $desc): array {
         $nD = count($desc); $loc = []; $typ = [];
-        foreach ($this->ids(fn($s) => !empty($s['lesion_loc'])) as $id) { $loc[] = ['label' => $this->byId[$id]['label'], 'intime' => !empty($this->byId[$id]['intime']), 'cell' => self::cell($this->countPresent($id, $desc), $nD)]; }
-        foreach ($this->ids(fn($s) => !empty($s['lesion_type'])) as $id) { $typ[] = ['label' => $this->byId[$id]['label'], 'cell' => self::cell($this->countPresent($id, $desc), $nD)]; }
+        foreach ($this->ids(fn($s) => !empty($s['lesion_loc'])) as $id) { $loc[] = ['label' => $this->byId[$id]['label'], 'intime' => !empty($this->byId[$id]['intime']), 'cell' => $this->cell($this->countPresent($id, $desc), $nD)]; }
+        foreach ($this->ids(fn($s) => !empty($s['lesion_type'])) as $id) { $typ[] = ['label' => $this->byId[$id]['label'], 'cell' => $this->cell($this->countPresent($id, $desc), $nD)]; }
         $withLoc = 0; $multi = 0; $locIds = $this->ids(fn($s) => !empty($s['lesion_loc']));
         foreach ($desc as $r) { $c = count(array_filter($locIds, fn($id) => isset($r['pres'][$id]))); if ($c >= 1) { $withLoc++; } if ($c >= 2) { $multi++; } }
-        return ['locations' => $loc, 'types' => $typ, 'with_location' => self::cell($withLoc, $nD), 'multi_site' => self::cell($multi, $nD),
+        return ['locations' => $loc, 'types' => $typ, 'with_location' => $this->cell($withLoc, $nD), 'multi_site' => $this->cell($multi, $nD),
                 'note' => 'Le nombre de lésions n\'est pas disponible dans le Sheet : seules la présence, la localisation et le type cités dans le texte clinique sont analysés.'];
     }
 
@@ -220,15 +220,15 @@ final class SymptomAnalytics
         $out = ['overall' => [], 'by_hiv' => [], 'by_age' => [], 'complications' => []];
         $strata = [['by_hiv', 'hiv', ['Positif', 'Négatif', 'Non renseigné']], ['by_age', 'age_group', MpoxDataset::AGE_GROUPS]];
         foreach ($ind as $key => [$lab, $fn]) {
-            $k = count(array_filter($all, fn($r) => $fn($r['c']))); $out['overall'][] = ['label' => $lab, 'cell' => self::cell($k, $n)];
+            $k = count(array_filter($all, fn($r) => $fn($r['c']))); $out['overall'][] = ['label' => $lab, 'cell' => $this->cell($k, $n)];
             foreach ($strata as [$name, $field, $vals]) {
                 foreach ($vals as $v) {
                     $sub = array_filter($all, fn($r) => $r['c'][$field] === $v);
-                    $out[$name][] = ['indicator' => $lab, 'stratum' => $v, 'cell' => self::cell(count(array_filter($sub, fn($r) => $fn($r['c']))), count($sub))];
+                    $out[$name][] = ['indicator' => $lab, 'stratum' => $v, 'cell' => $this->cell(count(array_filter($sub, fn($r) => $fn($r['c']))), count($sub))];
                 }
             }
         }
-        foreach ($this->ids(fn($s) => !empty($s['complication'])) as $id) { $out['complications'][] = ['label' => $this->byId[$id]['label'], 'cell' => self::cell($this->countPresent($id, $desc), count($desc))]; }
+        foreach ($this->ids(fn($s) => !empty($s['complication'])) as $id) { $out['complications'][] = ['label' => $this->byId[$id]['label'], 'cell' => $this->cell($this->countPresent($id, $desc), count($desc))]; }
         $out['note'] = 'Dénominateur : tous les dossiers filtrés (le Sheet ne distingue pas « Non » de « non renseigné » pour hospitalisation / décès). Complications : mentions dans le texte clinique, dénominateur = dossiers avec description. Aucun score de gravité n\'est calculé (non validé).';
         return $out;
     }
@@ -243,7 +243,7 @@ final class SymptomAnalytics
             $agg[$k]['n']++; if (isset($r['pres'][$sym])) { $agg[$k]['k']++; }
         }
         $out = [];
-        foreach ($agg as $a) { $cell = self::cell($a['k'], $a['n']); $out[] = ['key' => $a['key'], 'name' => $a['name'], 'n' => $cell['n'], 'k' => $cell['k'], 'pct' => $cell['pct'], 'sup' => $cell['sup']]; }
+        foreach ($agg as $a) { $cell = $this->cell($a['k'], $a['n']); $out[] = ['key' => $a['key'], 'name' => $a['name'], 'n' => $cell['n'], 'k' => $cell['k'], 'pct' => $cell['pct'], 'sup' => $cell['sup']]; }
         usort($out, fn($a, $b) => strcmp($a['name'], $b['name']));
         return ['symptom' => $sym, 'label' => $this->byId[$sym]['label'], 'districts' => $out];
     }

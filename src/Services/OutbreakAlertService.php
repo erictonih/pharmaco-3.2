@@ -18,7 +18,7 @@ final class OutbreakAlertService
     public function __construct(private MpoxDataset $ds) {}
 
     /** P(X >= k) pour X ~ Poisson(lambda). */
-    public static function poissonTail(int $k, float $lambda): float {
+    public function poissonTail(int $k, float $lambda): float {
         if ($k <= 0) { return 1.0; }
         if ($lambda <= 0) { return 0.0; }
         $term = exp(-$lambda); $cdf = $term;
@@ -52,7 +52,7 @@ final class OutbreakAlertService
             $weekly = $a['baseline'] / $perWeek;
             $expected = max(0.25, $weekly * (self::RECENT_DAYS / 7));   // plancher : évite les ratios infinis
             $ratio = round($a['recent'] / $expected, 1);
-            $p = self::poissonTail($a['recent'], $expected);
+            $p = $this->poissonTail($a['recent'], $expected);
             $isNew = $a['baseline'] === 0;
             $level = 0;
             if ($a['recent'] >= 5 && $p < 0.01 || $a['recent_deaths'] > 0 && $p < 0.05) { $level = 3; }
