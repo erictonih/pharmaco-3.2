@@ -78,7 +78,6 @@ $tabs = ['overview' => 'Vue d\'ensemble', 'frequency' => 'Fréquence', 'assoc' =
   .sy-det{display:block;font-size:.76rem;margin-top:2px}.sy-pct{display:inline-block;min-width:3.4em}
   .sy-sec .dv-section-title{border-left:4px solid #4338ca;padding-left:10px}
   .sy-or-up td:first-child{border-left:4px solid #dc2626}.sy-or-down td:first-child{border-left:4px solid #16a34a}.sy-or-ns{color:#64748b}.sy-or-up td:nth-child(6),.sy-or-down td:nth-child(6){color:#b91c1c}
-  #syMap{height:520px}
 </style>
 <?php if ($res): $self = $f + ($g('map') ? ['map' => $g('map')] : []) + ($g('so') ? ['so' => $so] : []); $m = $res['meta']; ?>
 <form class="dv-card filters" method="get" style="padding:14px">
@@ -190,7 +189,7 @@ $tabs = ['overview' => 'Vue d\'ensemble', 'frequency' => 'Fréquence', 'assoc' =
   <form method="get" class="filters" style="display:flex;gap:8px;align-items:end;margin-bottom:10px"><?php foreach ($f as $k => $v): ?><input type="hidden" name="<?= h($k) ?>" value="<?= h($v) ?>"><?php endforeach; ?>
     <div><label for="map">Signe cartographié</label><select class="dv-select" id="map" name="map" onchange="this.form.submit()"><?php foreach ($res['map_options'] as $o): ?><option value="<?= h($o['id']) ?>" <?= $res['map']['symptom'] === $o['id'] ? 'selected' : '' ?>><?= h($o['label']) ?></option><?php endforeach; ?></select></div></form>
   <p class="muted">Agrégats par district uniquement (jamais de point individuel). Valeurs réelles par district (gris = aucun dossier décrit). Les signes génitaux / anaux ne sont jamais cartographiés.</p>
-  <div class="dv-card" style="padding:0;overflow:hidden"><div id="syMap"></div></div>
+  <div class="dv-card"><div id="syMap"></div></div>
 </section>
 
 <section class="sy-sec" id="sy-quality"><div class="sy-head"><h3 class="dv-section-title">8. Qualité des données</h3><?= sy_export('quality', $self) ?></div>
@@ -201,12 +200,12 @@ $tabs = ['overview' => 'Vue d\'ensemble', 'frequency' => 'Fréquence', 'assoc' =
 </section>
 </div>
 
-<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<script src="vendor/leaflet/leaflet.js"></script>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css"><link rel="stylesheet" href="dvmap.css">
+<script src="vendor/leaflet/leaflet.js"></script><script src="js/dvmap.js"></script>
 <script src="vendor/chart.umd.js"></script>
 <script src="vendor/html2canvas.min.js"></script>
 <script src="vendor/jspdf.umd.min.js"></script>
-<?php $cartoKey = (string) env_get('CARTO_API_KEY', ''); $tileUrl = $cartoKey !== '' ? 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=' . rawurlencode($cartoKey) : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'; ?>
+<?php $tileUrl = carto_tile_url('dark_all'); ?>
 <script>window.SYMP=<?= json_js($res) ?>;window.SYMP_TILES=<?= json_js($tileUrl) ?>;window.SYMP_LOG=<?= json_js('symptomes.php?' . http_build_query($self + ['export' => 'pdflog', 'section' => 'pdf'])) ?>;</script>
 <script src="js/symptomes.js"></script>
 <?php else: ?><div class="dv-alert dv-alert-error"><?= h($ctx['error'] ?? 'Données indisponibles.') ?></div><?php endif; ?>

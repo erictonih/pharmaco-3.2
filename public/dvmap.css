@@ -1,0 +1,18 @@
+/* Cartes Leaflet : fond noir, taille ajustable (boutons, poignée, plein écran). */
+.dvmap-card{background:#0b0f14;border:1px solid #1f2937;border-radius:12px;overflow:hidden;padding:0!important}
+.dvmap-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:#111827;border-bottom:1px solid #1f2937;color:#cbd5e1;font-size:.78rem}
+.dvmap-bar .lab{margin-right:4px;color:#94a3b8}
+.dvmap-bar button{background:#1f2937;color:#e5e7eb;border:1px solid #374151;border-radius:6px;padding:3px 10px;font:inherit;cursor:pointer;transition:background .15s}
+.dvmap-bar button:hover{background:#374151}.dvmap-bar button[aria-pressed=true]{background:#2563eb;border-color:#3b82f6;color:#fff}
+.dvmap-bar .sp{flex:1}
+.dvmap{background:#0b0f14;width:100%;min-height:260px}
+.dvmap .leaflet-container,.dvmap.leaflet-container{background:#0b0f14;font-family:inherit}
+.dvmap-grip{height:14px;cursor:ns-resize;background:#111827;border-top:1px solid #1f2937;display:flex;align-items:center;justify-content:center;touch-action:none;outline:none}
+.dvmap-grip::before{content:"";width:44px;height:4px;border-radius:2px;background:#4b5563}
+.dvmap-grip:hover::before,.dvmap-grip:focus-visible::before{background:#60a5fa}
+.dvmap-card:fullscreen{display:flex;flex-direction:column;border-radius:0}.dvmap-card:fullscreen .dvmap{flex:1;height:auto!important}.dvmap-card:fullscreen .dvmap-grip{display:none}
+.dvmap .leaflet-tooltip{background:#111827;color:#e5e7eb;border:1px solid #374151;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+.dvmap .leaflet-tooltip-top:before{border-top-color:#111827}.dvmap .leaflet-tooltip-bottom:before{border-bottom-color:#111827}
+.dvmap .leaflet-control-attribution{background:rgba(17,24,39,.85);color:#94a3b8}.dvmap .leaflet-control-attribution a{color:#93c5fd}
+.dvmap .leaflet-bar a{background:#1f2937;color:#e5e7eb;border-bottom-color:#374151}.dvmap .leaflet-bar a:hover{background:#374151}
+.dvmap-legend{background:rgba(17,24,39,.92);color:#e5e7eb;border:1px solid #374151;border-radius:8px;padding:8px 10px;font-size:.75rem;line-height:1.5}

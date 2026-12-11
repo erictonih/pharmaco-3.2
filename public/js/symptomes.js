@@ -12,7 +12,7 @@
     tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === id)));
     document.querySelectorAll('.sy-sec').forEach(s => s.classList.toggle('on', s.id === 'sy-' + id));
     if (window.Chart) { setTimeout(() => Object.values(Chart.instances).forEach(c => c.resize()), 30); }
-    if (id === 'map' && window.__syMap) { setTimeout(() => window.__syMap.invalidateSize(), 50); }
+    if (id === 'map' && window.__syMap) { setTimeout(() => window.__syMap.dvCenter(), 60); }
     try { history.replaceState(null, '', '#' + id); } catch (e) { /* ignore */ }
   }
   tabs.addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (b) show(b.dataset.t); });
@@ -38,18 +38,17 @@
   const mapEl = $('#syMap');
   if (mapEl && window.L) {
     const DATA = {}; S.map.districts.forEach(x => { DATA[x.key] = x; });
-    const map = L.map(mapEl, { zoomSnap: .25 }).setView([-19, 46.5], 5.5); window.__syMap = map;
-    L.tileLayer(window.SYMP_TILES, { attribution: '© OpenStreetMap, © CARTO', maxZoom: 18 }).addTo(map);
+    const map = DVMap.create(mapEl, window.SYMP_TILES, { id: 'symptomes', height: 520 }); window.__syMap = map;
     const COL = ['#fde68a', '#fbbf24', '#f97316', '#dc2626', '#7f1d1d'];
-    const col = p => p == null ? '#e5e7eb' : COL[Math.min(4, Math.floor(p / 20))];
+    const col = p => p == null ? '#1f2937' : COL[Math.min(4, Math.floor(p / 20))];
     fetch('Districts.geojson').then(r => r.json()).then(g => {
       const l = L.geoJSON(g, {
-        style: f => { const x = DATA[key(f.properties.NAME_3)]; return { fillColor: col(x && !x.sup ? x.pct : null), weight: .6, color: '#64748b', fillOpacity: .85 }; },
+        style: f => { const x = DATA[key(f.properties.NAME_3)]; return { fillColor: col(x && !x.sup ? x.pct : null), weight: .7, color: '#6b7280', fillOpacity: .85 }; },
         onEachFeature: (f, ly) => { const x = DATA[key(f.properties.NAME_3)];
           ly.bindTooltip('<b>' + f.properties.NAME_3 + '</b><br>' + (!x ? 'Aucun dossier décrit' : S.map.label + ' : ' + x.pct + ' % (' + x.k + '/' + x.n + ')')); } }).addTo(map);
-      map.fitBounds(l.getBounds());
-      const lg = L.control({ position: 'bottomright' }); lg.onAdd = () => { const dv = L.DomUtil.create('div', 'dv-card'); dv.style.padding = '8px'; dv.style.fontSize = '.75rem';
-        dv.innerHTML = '<b>' + S.map.label + '</b><br>' + COL.map((c, i) => '<span style="background:' + c + ';display:inline-block;width:14px;height:10px"></span> ' + i * 20 + '–' + (i + 1) * 20 + ' %').join('<br>') + '<br><span style="background:#e5e7eb;display:inline-block;width:14px;height:10px"></span> masqué / aucun'; return dv; };
+      map.dvCenter();
+      const lg = L.control({ position: 'bottomright' }); lg.onAdd = () => { const dv = L.DomUtil.create('div', 'dvmap-legend');
+        dv.innerHTML = '<b>' + S.map.label + '</b><br>' + COL.map((c, i) => '<span style="background:' + c + ';display:inline-block;width:14px;height:10px"></span> ' + i * 20 + '–' + (i + 1) * 20 + ' %').join('<br>') + '<br><span style="background:#1f2937;border:1px solid #6b7280;display:inline-block;width:14px;height:10px"></span> aucun dossier'; return dv; };
       lg.addTo(map);
     }).catch(() => { mapEl.innerHTML = '<p class="muted" style="padding:20px">Fond de carte indisponible.</p>'; });
   }

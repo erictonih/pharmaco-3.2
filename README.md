@@ -61,3 +61,7 @@ Module d'analyse clinique **descriptive** (surveillance, jamais diagnostique), a
 - **Page `statistiques.php`** : synthèse, diagramme en forêt, tableau détaillé (risques, RR, OR, différence de risque, p, test), signes et facteurs (sexe, âge, VIH, vaccination), OR ajusté de Mantel-Haenszel (sexe ou âge), lecture automatique prudente, calculateur 2×2, guide de lecture inspiré de these-medecine.fr, export CSV agrégé.
 - Méthodes : OR = (a/b)/(c/d), IC95 % de Woolf ; RR avec IC de Katz ; p : khi-deux de Pearson, ou test exact de Fisher si un effectif théorique < 5 ; correction de Haldane-Anscombe si cellule nulle (signalée). Résultats exploratoires, bruts (ou Mantel-Haenszel), jamais causaux ; « signe non mentionné » = inconnu. Le HR n'est pas calculé (pas de durée de suivi dans le Sheet).
 - Tests : `tests/stats_test.sh` (recalcul indépendant avec scipy), `tests/stats_http_test.sh`.
+
+## Cartes (fond noir, centrées sur Madagascar, taille ajustable)
+
+Les cartes (`carte.php`, onglet Carte des Symptômes) utilisent `public/js/dvmap.js` + `public/dvmap.css` : fond CARTO sombre (`dark_all`, clé `CARTO_API_KEY`), cadrage automatique sur Madagascar, bouton « Recentrer », tailles Petite / Moyenne / Grande / Très grande, poignée de redimensionnement (souris, tactile, flèches du clavier), plein écran et, sur la carte des districts, « Pleine largeur ». La hauteur choisie est mémorisée dans le navigateur.

@@ -53,3 +53,12 @@ if (PHP_SAPI !== 'cli' && !headers_sent()) {
 }
 
 if (PHP_SAPI !== 'cli') { ob_start(); } // tampon de sortie : les en-têtes/cookies restent possibles
+
+/** URL des tuiles CARTO (fond sombre « dark_all ») ; clé lue dans CARTO_API_KEY (variable d'environnement Vercel). */
+function carto_tile_url(string $style = 'dark_all'): string {
+    $style = preg_match('/^[a-z_]+$/', $style) ? $style : 'dark_all';
+    $key = (string) env_get('CARTO_API_KEY', '');
+    return $key !== ''
+        ? 'https://basemaps.cartocdn.com/rastertiles/' . $style . '/{z}/{x}/{y}.png?key=' . rawurlencode($key)
+        : 'https://{s}.basemaps.cartocdn.com/' . $style . '/{z}/{x}/{y}{r}.png';
+}
