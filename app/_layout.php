@@ -13,6 +13,7 @@ $nav = [
     'carte'     => ['carte.php',     'bi-map', 'Carte des districts'],
     'symptomes' => ['symptomes.php', 'bi-clipboard2-pulse', 'Symptômes & profil clinique'],
     'statistiques' => ['statistiques.php', 'bi-calculator', 'Résultats statistiques (OR, p)'],
+    'previsions' => ['previsions.php', 'bi-graph-up-arrow', 'Prévisions & machine learning'],
     'rapport'   => ['rapport.php',   'bi-file-earmark-slides', 'Point de situation (PDF / PPT) ★'],
     'sitrep'    => ['sitrep.php',    'bi-file-earmark-word', 'SitRep hebdo (PDF / Word) ★'],
     'alertes'   => ['alertes.php',   'bi-exclamation-triangle', 'Alertes & qualité des données'],

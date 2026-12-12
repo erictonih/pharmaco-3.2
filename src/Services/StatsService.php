@@ -54,6 +54,15 @@ final class StatsService
         return min(1.0, $p);
     }
 
+    /** Test binomial exact bilatéral, hypothèse nulle p = 0,5 (somme des probabilités ≤ celle observée, comme scipy.stats.binomtest). */
+    public static function binomHalf(int $k, int $n): float {
+        if ($n <= 0) { return 1.0; }
+        $lp = fn(int $x): float => self::logFact($n) - self::logFact($x) - self::logFact($n - $x) - $n * log(2);
+        $obs = $lp($k); $p = 0.0;
+        for ($x = 0; $x <= $n; $x++) { $l = $lp($x); if ($l <= $obs + 1e-7) { $p += exp($l); } }
+        return min(1.0, $p);
+    }
+
     // ── tableau 2×2 ─────────────────────────────────────────────────────────
     /** @return array<string,mixed> */
     public static function table(int $a, int $b, int $c, int $d): array {

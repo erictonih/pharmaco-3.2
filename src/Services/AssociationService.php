@@ -18,7 +18,7 @@ final class AssociationService
     public const FAMILIES = ['signs' => 'Signes cliniques', 'factors' => 'Facteurs (sexe, âge, VIH, vaccination)', 'both' => 'Signes et facteurs'];
 
     /** Issue d'un cas : true = événement, false = pas d'événement, null = exclu du calcul. */
-    private static function outcome(string $o, array $c): ?bool {
+    public static function outcome(string $o, array $c): ?bool {
         return match ($o) {
             'hosp' => (bool) $c['hospitalised'],
             'death' => $c['outcome'] === 'unknown' ? null : $c['outcome'] === 'deceased',

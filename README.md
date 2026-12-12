@@ -65,3 +65,12 @@ Module d'analyse clinique **descriptive** (surveillance, jamais diagnostique), a
 ## Cartes (fond noir, centrées sur Madagascar, taille ajustable)
 
 Les cartes (`carte.php`, onglet Carte des Symptômes) utilisent `public/js/dvmap.js` + `public/dvmap.css` : fond CARTO sombre (`dark_all`, clé `CARTO_API_KEY`), cadrage automatique sur Madagascar, bouton « Recentrer », tailles Petite / Moyenne / Grande / Très grande, poignée de redimensionnement (souris, tactile, flèches du clavier), plein écran et, sur la carte des districts, « Pleine largeur ». La hauteur choisie est mémorisée dans le navigateur.
+
+## Prévisions & machine learning (`previsions.php`)
+
+Page exploratoire (clé de page `previsions`, attribuable par case à cocher), agrégats uniquement :
+- **Prévision hebdomadaire** (`ForecastService`) : naïf, moyenne mobile 4 sem., SES, Holt amorti, tendance de Poisson ; choix par backtest en origine glissante (MAE sur horizons 1–4) ; intervalles 80/95 % = quantiles empiriques des erreurs du backtest ; taux de croissance et temps de doublement (Poisson quasi-dispersé).
+- **Districts en hausse** (`HotspotService`) : 4 dernières semaines vs 4 précédentes, test binomial exact, correction Benjamini-Hochberg.
+- **Classification** (`ClassifierService`) : régression logistique L2, validation croisée 5 plis × 3 répétitions (AUC + IC Hanley-McNeil, Brier, calibration, Youden, importance par permutation, comparaison à « âge seul »). Calcul à la demande ; refusé sous 30 événements ou 30 non-événements ; calculateur de scénario affiché seulement si l'IC95 % de l'AUC exclut 0,5.
+- Tests : `tests/forecast_check.py`, `clf_check.py` (scikit-learn), `hot_check.py` (scipy), `ml_http_test.sh`.
+Limites : pas de Rt ni de HR ; prévisions non officielles ; « non renseigné » ≠ « absent ».
