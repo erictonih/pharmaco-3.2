@@ -74,3 +74,8 @@ Page exploratoire (clé de page `previsions`, attribuable par case à cocher), a
 - **Classification** (`ClassifierService`) : régression logistique L2, validation croisée 5 plis × 3 répétitions (AUC + IC Hanley-McNeil, Brier, calibration, Youden, importance par permutation, comparaison à « âge seul »). Calcul à la demande ; refusé sous 30 événements ou 30 non-événements ; calculateur de scénario affiché seulement si l'IC95 % de l'AUC exclut 0,5.
 - Tests : `tests/forecast_check.py`, `clf_check.py` (scikit-learn), `hot_check.py` (scipy), `ml_http_test.sh`.
 Limites : pas de Rt ni de HR ; prévisions non officielles ; « non renseigné » ≠ « absent ».
+
+### Régression linéaire et forêt aléatoire (ajout à `previsions.php`)
+- **Régression linéaire** (`LinearModelService`, `MathStats`) : (1) tendance hebdomadaire des cas (droite, IC95 % de la droite, intervalle de prédiction, prolongement, résidus, Q-Q plot) ; (2) régression multiple du délai début des signes → notification (jours ou ln(1+j)), avec IC95 % (loi t), p, R² ajusté, F, Durbin-Watson, VIF, diagramme en forêt, observé vs prédit, résidus, Q-Q.
+- **Forêt aléatoire** (`ForestService`, PHP pur) : arbres CART/Gini sur bootstrap, évaluation hors sac (AUC + IC, Brier, calibration, courbe ROC comparée à la logistique), importance par permutation OOB et MDI, dépendance partielle, arbre illustratif en SVG. Calcul à la demande.
+- Tests : `tests/lm_check.py` (numpy/scipy : coefficients, t, p, IC, R², F, DW, VIF, Q-Q, lois spéciales), `tests/rf_check.py` (scikit-learn : AUC OOB comparable, arbre unique identique à `DecisionTreeClassifier`), `ml_http_test.sh` (accès, CSV, fuites).

@@ -15,12 +15,16 @@ chk "Visualiseur : 200" "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/m_vis.
 P=$(curl -s -b /tmp/m_root.txt "$B/previsions.php")
 chk "prévision affichée" "$(echo "$P" | grep -c 'id="cFc"')" 1
 chk "districts en hausse affichés" "$(echo "$P" | grep -c 'Districts en hausse')" 1
+chk "régression : graphiques présents" "$(echo "$P" | grep -c 'id="cReg"')" 1
+chk "régression : section multiple" "$(echo "$P" | grep -c 'Régression linéaire multiple')" 1
+chk "forêt non calculée sans demande" "$(echo "$P" | grep -c 'id="cRoc"')" 0
 chk "modèle non calculé sans demande" "$(echo "$P" | grep -c 'id="cCal"')" 0
 chk "menu : entrée prévisions" "$([ $(echo "$P" | grep -c 'href="previsions.php"') -ge 1 ] && echo ok)" ok
 chk "aucune erreur PHP" "$(echo "$P" | grep -ci 'fatal error\|warning:\|notice:\|deprecated:')" 0
 chk "entrées invalides ignorées" "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/m_root.txt "$B/previsions.php?h=99&trim=9&base=<x>&out=zz&region=<script>&export=zz")" 200
 M=$(curl -s -b /tmp/m_root.txt "$B/previsions.php?ml=1&out=confirmed")
 chk "entraînement à la demande : AUC affichée" "$(echo "$M" | grep -c 'AUC hors échantillon\|Modèle non ajusté')" 1
+chk "forêt : AUC hors sac ou refus explicite" "$(echo "$M" | grep -c 'Forêt non ajustée\|Forêt aléatoire (')" 1
 chk "aucune erreur PHP (modèle)" "$(echo "$M" | grep -ci 'fatal error\|warning:\|notice:\|deprecated:')" 0
 F=$(curl -s -b /tmp/m_root.txt "$B/previsions.php?export=forecast" | sed 's/^\xEF\xBB\xBF//')
 chk "CSV prévision : en-tête" "$(echo "$F" | grep -c '^semaine;type;valeur')" 1
@@ -29,6 +33,12 @@ H=$(curl -s -b /tmp/m_root.txt "$B/previsions.php?export=hotspots" | sed 's/^\xE
 chk "CSV districts : en-tête" "$(echo "$H" | grep -c '^district;region;cas_recents')" 1
 C=$(curl -s -b /tmp/m_root.txt "$B/previsions.php?export=model&out=confirmed" | sed 's/^\xEF\xBB\xBF//')
 chk "CSV modèle : en-tête" "$(echo "$C" | grep -c '^variable;OR;')" 1
+R=$(curl -s -b /tmp/m_root.txt "$B/previsions.php?export=regression&dl=log" | sed 's/^\xEF\xBB\xBF//')
+chk "CSV régression : en-tête" "$(echo "$R" | grep -c '^modele;variable;coefficient')" 1
+chk "CSV régression : tendance" "$(echo "$R" | grep -c '^"\?tendance hebdomadaire"\?;')" 2
+chk "CSV forêt : en-tête" "$(curl -s -b /tmp/m_root.txt "$B/previsions.php?export=forest&out=confirmed" | sed 's/^\xEF\xBB\xBF//' | grep -c '^variable;importance_permutation')" 1
+chk "CSV forêt Visualiseur : pas de signe intime" "$(curl -s -b /tmp/m_vis.txt "$B/previsions.php?export=forest&out=hosp" | grep -ci 'génital\|anale')" 0
+chk "entrées régression invalides ignorées" "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/m_root.txt "$B/previsions.php?reg_n=99&dl=<x>&trees=9999")" 200
 chk "CSV Visualiseur : pas de signe intime" "$(curl -s -b /tmp/m_vis.txt "$B/previsions.php?export=model&out=hosp" | grep -ci 'génital\|anale')" 0
 chk "page Visualiseur (modèle) : pas de signe intime" "$(curl -s -b /tmp/m_vis.txt "$B/previsions.php?ml=1&out=hosp" | grep -ci 'génital\|anale')" 0
 chk "aucun champ nominatif en sortie" "$(echo "$P$M$F$H$C" | grep -ci 'téléphone\|telephone\|nom_patient\|date de naissance')" 0

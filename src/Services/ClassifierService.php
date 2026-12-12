@@ -33,6 +33,14 @@ final class ClassifierService
         while ($i < $n) { $j = $i; while ($j + 1 < $n && $p[$idx[$j + 1]] == $p[$idx[$i]]) { $j++; } $r = ($i + $j) / 2 + 1; for ($k = $i; $k <= $j; $k++) { if ($y[$idx[$k]] === 1) { $sum += $r; } } $i = $j + 1; }
         return ($sum - $np * ($np + 1) / 2) / ($np * $nn);
     }
+    /** Courbe ROC (points distincts, ex æquo groupés) ; échantillonnée à $max points pour l'affichage. @return list<array{0:float,1:float}> [FPR, TPR] */
+    public static function roc(array $p, array $y, int $max = 80): array {
+        $n = count($p); $np = array_sum($y); $nn = $n - $np; if ($np === 0 || $nn === 0) { return []; }
+        $idx = range(0, $n - 1); usort($idx, fn($a, $b) => $p[$b] <=> $p[$a]); $tp = $fp = 0; $pts = [[0.0, 0.0]]; $i = 0;
+        while ($i < $n) { $j = $i; while ($j < $n && $p[$idx[$j]] == $p[$idx[$i]]) { $y[$idx[$j]] ? $tp++ : $fp++; $j++; } $pts[] = [$fp / $nn, $tp / $np]; $i = $j; }
+        if (count($pts) <= $max) { return $pts; }
+        $o = []; $step = (count($pts) - 1) / ($max - 1); for ($k = 0; $k < $max; $k++) { $o[] = $pts[(int) round($k * $step)]; } return $o;
+    }
     /** IC95 % de Hanley-McNeil. */
     public static function aucCI(float $a, int $np, int $nn): array {
         $q1 = $a / (2 - $a); $q2 = 2 * $a * $a / (1 + $a);
@@ -202,7 +210,7 @@ final class ClassifierService
         if (!$useful) { $res['warnings'][] = 'L\'IC95 % de l\'AUC inclut 0,5 : le modèle ne discrimine pas mieux que le hasard de façon démontrable ; le calculateur de scénario est masqué.'; }
         if (!$fin['ok']) { $res['warnings'][] = 'L\'ajustement n\'a pas totalement convergé.'; }
         $res = array_replace($res, ['ok' => true, 'auc' => $auc, 'auc_ci' => $ci, 'auc_repeats' => $aucs, 'auc_age' => array_sum($ageP) / count($ageP), 'prevalence' => $prev, 'brier' => $br, 'brier_ref' => $b0,
-            'brier_skill' => $b0 > 0 ? 1 - $br / $b0 : null, 'calibration' => $cal, 'importance' => $imp, 'coef' => $coef, 'intercept' => $b0o, 'useful' => $useful,
+            'brier_skill' => $b0 > 0 ? 1 - $br / $b0 : null, 'calibration' => $cal, 'roc' => self::roc($pm, $y), 'importance' => $imp, 'coef' => $coef, 'intercept' => $b0o, 'useful' => $useful,
             'threshold' => ['t' => $thr, 'sens' => $tp / max(1, $tp + $fn), 'spec' => $tn / max(1, $tn + $fp), 'ppv' => $tp + $fp ? $tp / ($tp + $fp) : null, 'npv' => $tn + $fn ? $tn / ($tn + $fn) : null, 'tp' => $tp, 'fp' => $fp, 'tn' => $tn, 'fn' => $fn],
             'folds' => self::FOLDS, 'repeats' => self::REPEATS, 'lambda' => self::LAMBDA]);
         if ($debug) { $res['dbg'] = ['X' => $X, 'y' => $y, 'names' => $d['names'], 'folds0' => $f0, 'oof0' => $pr0, 'oof_mean' => $pm, 'z' => ['b0' => $fin['b0'], 'w' => $fin['w'], 'mu' => $mu, 'sd' => $sd]]; }
