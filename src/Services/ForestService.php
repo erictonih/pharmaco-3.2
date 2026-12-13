@@ -13,9 +13,7 @@ final class ForestService
     public const TREES = 100;
     public const MAX_DEPTH = 6;
     public const MIN_LEAF = 5;
-    public const MAX_ROWS = 4000;
     public const SEED = 424242;
-    public const PD_ROWS = 800;
 
     /**
      * Fait croître un arbre sur les lignes $ids (poids entiers $w[i]) ; variables binaires (x = 0/1).
@@ -57,10 +55,6 @@ final class ForestService
         $mtry = max(1, min($p, (int) ($opt['mtry'] ?? (int) floor(sqrt($p))))); $boot = (bool) ($opt['bootstrap'] ?? true); $min = (int) ($opt['min_events'] ?? ClassifierService::MIN_EVENTS);
         $res = ['ok' => false, 'outcome_label' => AssociationService::OUTCOMES[$outcome][0], 'n' => $n, 'events' => array_sum($y), 'warnings' => [], 'params' => ['trees' => $nT, 'depth' => $depth, 'leaf' => $leaf, 'mtry' => $mtry, 'p' => $p]];
         if ($res['events'] < $min || $n - $res['events'] < $min) { $res['warnings'][] = 'Forêt non ajustée : au moins ' . $min . ' dossiers avec et sans l\'issue sont nécessaires.'; return $res; }
-        if ($n > self::MAX_ROWS) {
-            mt_srand(self::SEED); $keep = range(0, $n - 1); for ($i = $n - 1; $i > 0; $i--) { $j = mt_rand(0, $i); [$keep[$i], $keep[$j]] = [$keep[$j], $keep[$i]]; } $keep = array_slice($keep, 0, self::MAX_ROWS); sort($keep);
-            $X = array_map(fn($i) => $X[$i], $keep); $y = array_map(fn($i) => $y[$i], $keep); $res['warnings'][] = 'Échantillon aléatoire de ' . self::MAX_ROWS . ' dossiers (sur ' . $n . ') pour limiter le temps de calcul.'; $n = self::MAX_ROWS;
-        }
         $nE = array_sum($y); $nN = $n - $nE; $res['n'] = $n; $res['events'] = $nE;
         if ($nE / $p < 10) { $res['warnings'][] = 'Peu d\'événements par variable (' . round($nE / $p, 1) . ') : la forêt peut mémoriser le bruit ; se fier à l\'évaluation OOB, jamais à l\'ajustement.'; }
         $trees = []; $oobS = array_fill(0, $n, 0.0); $oobC = array_fill(0, $n, 0); $oobIdx = []; $mdi = array_fill(0, $p, 0.0);
@@ -99,8 +93,8 @@ final class ForestService
         }
         $sm = array_sum(array_column($imp, 'mdi')); foreach ($imp as &$r) { $r['mdi'] = $sm > 0 ? $r['mdi'] / $sm : 0.0; } unset($r);
         usort($imp, fn($a, $c) => $c['perm'] <=> $a['perm']);
-        // dépendance partielle des 5 variables les plus importantes (sous-échantillon de dossiers, variable forcée à 0 puis à 1)
-        $pdRows = array_slice(range(0, $n - 1), 0, min($n, self::PD_ROWS)); $pd = []; $nameIdx = array_flip($d['names']);
+        // dépendance partielle des 5 variables les plus importantes (tous les dossiers, variable forcée à 0 puis à 1)
+        $pdRows = range(0, $n - 1); $pd = []; $nameIdx = array_flip($d['names']);
         foreach (array_slice($imp, 0, 5) as $r) {
             $j = $nameIdx[$r['name']]; $vals = [];
             foreach ([0.0, 1.0] as $val) { $s = 0.0; foreach ($pdRows as $i) { $x = $X[$i]; $x[$j] = $val; $t = 0.0; foreach ($trees as $T) { $t += self::predictRow($T, $x); } $s += $t / $nT; } $vals[] = $s / count($pdRows); }
