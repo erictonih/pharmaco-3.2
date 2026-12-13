@@ -32,6 +32,8 @@ function is_https(): bool {
         || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 }
 
+function fr($n, int $d = 0): string { return $n === null ? '—' : number_format((float) $n, $d, ',', ' '); }
+function json_js($v): string { return json_encode($v, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_PARTIAL_OUTPUT_ON_ERROR); }
 function h($v): string { return htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 
 /** Répertoire de cache (disque éphémère de la fonction serverless). */

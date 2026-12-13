@@ -89,7 +89,6 @@ final class LinearModelService
             $line[] = ['label' => $fut ? $d->format('o') . '-W' . $d->format('W') : $lab[$t], 't' => $t, 'fit' => $mu, 'ci_lo' => $mu - $tq * $seMean, 'ci_hi' => $mu + $tq * $seMean, 'pi_lo' => $mu - $tq * $sePred, 'pi_hi' => $mu + $tq * $sePred, 'future' => $fut];
         }
         $warn = []; if ($fit['dw'] !== null && ($fit['dw'] < 1.2 || $fit['dw'] > 2.8)) { $warn[] = 'Durbin-Watson = ' . round($fit['dw'], 2) . ' : résidus autocorrélés (fréquent pour une série temporelle) ; les p et IC sont probablement trop optimistes.'; }
-        $warn[] = 'Une droite ne peut pas suivre une épidémie qui monte puis redescend : à utiliser sur une fenêtre courte et monotone.';
         return ['ok' => true, 'n' => $m, 'fit' => $fit, 'obs' => $y, 'labels' => $lab, 'line' => $line, 'warnings' => $warn, 'slope' => $b, 'slope_p' => $fit['coef'][1]['p']];
     }
 

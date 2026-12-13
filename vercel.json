@@ -1,7 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/*.php": { "runtime": "vercel-php@0.9.0", "memory": 1024, "maxDuration": 30 }
+    "api/index.php": { "runtime": "vercel-php@0.9.0", "memory": 1024, "maxDuration": 30 },
+    "api/ml.php": { "runtime": "vercel-php@0.9.0", "memory": 1024, "maxDuration": 60 }
   },
   "crons": [{ "path": "/sauvegarde.php", "schedule": "0 2 * * *" }],
   "outputDirectory": "public",
@@ -19,6 +20,7 @@
       "continue": true
     },
     { "handle": "filesystem" },
+    { "src": "/ml/([a-z]+)", "dest": "/api/ml.php?part=$1" },
     { "src": "/(.*)", "dest": "/api/index.php" }
   ]
 }
