@@ -127,26 +127,52 @@
   // ── chargement asynchrone : chaque bloc est calculé par le service /ml/* (fonction serverless dédiée), la page reste fluide ──
   const baseQs = () => { const q = new URLSearchParams(location.search); ['ml', 'export', 'out'].forEach(k => q.delete(k)); return q; };
   const spinner = '<div class="ml-load" role="status"><span class="ml-spin"></span> Calcul en cours…</div>';
+  const ctrl = {};   // une requête active par bloc : un nouveau filtre annule la précédente
   async function fetchPart(part, extra) {
     const q = baseQs(); Object.entries(extra || {}).forEach(([k, v]) => q.set(k, v));
-    const r = await fetch('/ml/' + part + '?' + q.toString(), { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    if (ctrl[part]) ctrl[part].abort(); const ac = ctrl[part] = new AbortController();
+    const r = await fetch('/ml/' + part + '?' + q.toString(), { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: ac.signal });
     if (r.status === 401) { location.href = '/Login.php'; throw new Error('session'); }
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status); return j;
   }
+  const info = document.getElementById('mlPeriodInfo');
   function load(part, host, init, extra, quiet) {
     if (!quiet) host.innerHTML = spinner;
-    return fetchPart(part, extra).then(j => { if (quiet && !j.html) { host.innerHTML = ''; return false; } host.innerHTML = j.html; try { init(j.data); } catch (e) { console.error(e); } return true; })
-      .catch(e => { if (e.message === 'session') return; host.innerHTML = '<p class="ml-warn">⚠ ' + esc(e.message) + ' <button class="dv-btn dv-btn-outline" type="button">Réessayer</button></p>'; host.querySelector('button').onclick = () => load(part, host, init, extra, false); });
+    return fetchPart(part, extra).then(j => {
+      if (j.meta && info) info.textContent = j.meta.n.toLocaleString('fr-FR') + ' dossiers · ' + (j.meta.from || '…') + ' → ' + (j.meta.to || '…');
+      if (quiet && !j.html) { host.innerHTML = ''; return false; } host.innerHTML = j.html; try { init(j.data); } catch (e) { console.error(e); } return true; })
+      .catch(e => { if (e.message === 'session' || e.name === 'AbortError') return; host.innerHTML = '<p class="ml-warn">⚠ ' + esc(e.message) + ' <button class="dv-btn dv-btn-outline" type="button">Réessayer</button></p>'; host.querySelector('button').onclick = () => load(part, host, init, extra, false); });
   }
   const sec = n => document.querySelector('[data-part="' + n + '"]');
-  if (sec('forecast')) load('forecast', sec('forecast'), d => d && initForecast(d));
-  if (sec('hotspots')) load('hotspots', sec('hotspots'), d => initHot(d || []));
-  if (sec('regression')) load('regression', sec('regression'), initReg);
-  const mh = sec('models');
-  if (mh) {
-    const out = document.getElementById('mlModelsOut'), btn = document.getElementById('mlRun'), sel = document.getElementById('mlOut');
-    const run = (cachedOnly) => { btn.disabled = true; return load('models', out, d => d && initModels(d), { out: sel.value, cached: cachedOnly ? '1' : '' }, cachedOnly).then(() => { btn.disabled = false; }); };
-    btn.addEventListener('click', () => run(false)); sel.addEventListener('change', () => run(true));
-    run(true);   // affiche le résultat déjà en cache, sans rien recalculer
+  const mh = sec('models'), out = document.getElementById('mlModelsOut'), btn = document.getElementById('mlRun'), sel = document.getElementById('mlOut');
+  let modelsShown = false;
+  const runModels = cachedOnly => { btn.disabled = true; return load('models', out, d => { if (d) { modelsShown = true; initModels(d); } }, { out: sel.value, cached: cachedOnly ? '1' : '' }, cachedOnly).then(() => { btn.disabled = false; }); };
+  function loadAll() {
+    if (sec('forecast')) load('forecast', sec('forecast'), d => d && initForecast(d));
+    if (sec('hotspots')) load('hotspots', sec('hotspots'), d => initHot(d || []));
+    if (sec('regression')) load('regression', sec('regression'), initReg);
+    if (mh) { const was = modelsShown; modelsShown = false; runModels(!was); }   // modèles déjà affichés : recalculés pour la nouvelle période ; sinon cache seul
   }
+  if (mh) { btn.addEventListener('click', () => runModels(false)); sel.addEventListener('change', () => runModels(true)); }
+
+  // ── barre de période : tout graphique se recalcule sans recharger la page ──
+  const form = document.getElementById('mlForm'), bar = document.getElementById('mlPeriod');
+  if (form && bar) {
+    const fromI = form.elements.from, toI = form.elements.to, dmax = bar.dataset.max, dmin = bar.dataset.min;
+    const iso = d => d.toISOString().slice(0, 10), shift = (day, n) => { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return iso(d); };
+    const mark = () => bar.querySelectorAll('[data-days]').forEach(b => { const n = +b.dataset.days, on = n === 0 ? !fromI.value && !toI.value : (fromI.value === shift(dmax, n) && !toI.value); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    let t = null;
+    const apply = () => {
+      if (fromI.value && toI.value && fromI.value > toI.value) { [fromI.value, toI.value] = [toI.value, fromI.value]; }
+      const q = new URLSearchParams(); new FormData(form).forEach((v, k) => { if (v !== '') q.set(k, v); });
+      history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '')); mark(); loadAll();
+    };
+    const later = () => { clearTimeout(t); t = setTimeout(apply, 350); };
+    bar.querySelectorAll('[data-days]').forEach(b => b.addEventListener('click', () => { const n = +b.dataset.days; fromI.value = n ? shift(dmax, n) : ''; toI.value = ''; apply(); }));
+    form.addEventListener('submit', e => { e.preventDefault(); apply(); });
+    bar.addEventListener('change', later);   // les dates sont hors du <form> dans le DOM (attribut form=) : l'événement ne remonte pas jusqu'à lui
+    form.addEventListener('change', e => { if (e.target.id === 'region') { form.submit(); return; } later(); });   // la région change la liste des districts : rechargement
+    fromI.min = toI.min = dmin; fromI.max = toI.max = dmax; mark();
+  }
+  loadAll();
 })();

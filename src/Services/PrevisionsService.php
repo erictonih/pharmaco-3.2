@@ -17,6 +17,7 @@ final class PrevisionsService
         $g = static fn(string $k): string => isset($get[$k]) && is_string($get[$k]) ? trim($get[$k]) : '';
         $full = $ctx['full']; $f = [];
         foreach (['from', 'to'] as $k) { if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $g($k))) { $f[$k] = $g($k); } }
+        if (isset($f['from'], $f['to']) && $f['from'] > $f['to']) { [$f['from'], $f['to']] = [$f['to'], $f['from']]; }
         if ($g('region') !== '' && in_array($g('region'), $ctx['regions'], true)) { $f['region'] = $g('region'); }
         $districts = $full->filter(array_intersect_key($f, ['region' => 1]))->distinct('district');
         if ($g('district') !== '' && in_array($g('district'), $districts, true)) { $f['district'] = $g('district'); }
@@ -26,7 +27,7 @@ final class PrevisionsService
             'regN' => in_array($g('reg_n'), ['0', '12', '26'], true) ? (int) $g('reg_n') : 26, 'dlog' => $g('dl') === 'log',
             'trees' => in_array($g('trees'), ['50', '100', '200'], true) ? (int) $g('trees') : 100,
             'out' => isset(AssociationService::OUTCOMES[$g('out')]) ? $g('out') : 'hosp'];
-        $P['ds'] = $f ? $full->filter($f) : $full;
+        $P['ds'] = $f ? $full->filter($f) : $full; $P['dmin'] = $full->firstDate(); $P['dmax'] = $full->lastDate();
         $P['qs'] = $f + ['base' => $P['base'], 'h' => $P['hz'], 'trim' => $P['trim'], 'reg_n' => $P['regN'], 'dl' => $P['dlog'] ? 'log' : 'raw', 'trees' => $P['trees'], 'out' => $P['out']];
         $P['flt'] = ['Période (date de notification)' => ($f['from'] ?? '…') . ' → ' . ($f['to'] ?? '…'), 'Région' => $f['region'] ?? '(toutes)', 'District' => $f['district'] ?? '(tous)',
             'Base' => $P['base'] === 'confirmed' ? 'cas confirmés' : 'tous les cas', 'Semaines récentes écartées' => (string) $P['trim'], 'Fenêtre de régression (sem.)' => $P['regN'] ?: 'toutes'];
@@ -59,6 +60,7 @@ final class PrevisionsService
         $cf = self::cacheFile($part, $P);
         if (self::isCached($part, $P)) { $j = json_decode((string) @file_get_contents($cf), true); if (is_array($j)) { return $j + ['cached' => true]; } }
         $r = match ($part) { 'forecast' => self::forecast($P), 'hotspots' => self::hotspots($P), 'regression' => self::regression($P), default => self::models($P) };
+        $r['meta'] = ['n' => count($P['ds']->cases), 'from' => $P['f']['from'] ?? $P['dmin'], 'to' => $P['f']['to'] ?? $P['dmax']];
         @file_put_contents($cf, json_encode($r, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR), LOCK_EX);
         return $r + ['cached' => false];
     }

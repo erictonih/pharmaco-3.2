@@ -32,6 +32,15 @@ chk "models : AUC ou refus explicite" "$(echo "$M" | js "int('AUC' in d['html'] 
 chk "models : aucune erreur PHP" "$(echo "$M" | grep -ci 'fatal error\|warning:\|notice:\|deprecated:')" 0
 chk "models « cache seul » après calcul" "$(curl -s -b /tmp/m_root.txt "$B/ml/models?cached=1&out=confirmed" | js "int(d['cached'])")" 1
 chk "Visualiseur : service 200" "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/m_vis.txt $B/ml/forecast)" 200
+ALL=$(curl -s -b /tmp/m_root.txt "$B/ml/hotspots" | js "d['meta']['n']"); MAXD=$(curl -s -b /tmp/m_root.txt "$B/ml/hotspots" | js "d['meta']['to']")
+chk "méta : tous les dossiers sans filtre" "$([ "$ALL" -gt 0 ] && echo ok)" ok
+NARROW=$(curl -s -b /tmp/m_root.txt "$B/ml/hotspots?from=$MAXD" | js "d['meta']['n']")
+chk "période : moins de dossiers sur une période courte" "$([ "$NARROW" -lt "$ALL" ] && [ "$NARROW" -ge 0 ] && echo ok)" ok
+ORD=$(curl -s -b /tmp/m_root.txt "$B/ml/hotspots?from=2000-01-01&to=2099-01-01" | js "d['meta']['n']")
+chk "période large : dossiers datés seulement" "$([ "$ORD" -le "$ALL" ] && [ "$ORD" -gt 0 ] && echo ok)" ok
+chk "période : dates inversées échangées" "$(curl -s -b /tmp/m_root.txt "$B/ml/hotspots?from=2099-01-01&to=2000-01-01" | js "d['meta']['n']")" "$ORD"
+chk "période : bloc régression suit le filtre" "$(curl -s -b /tmp/m_root.txt "$B/ml/regression?from=$MAXD" | js "d['meta']['n']")" "$NARROW"
+chk "page : barre de période" "$(echo "$P" | grep -c 'id="mlPeriod"')" 1
 chk "bloc inconnu : 404" "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/m_root.txt $B/ml/zzz)" 404
 chk "POST refusé : 405" "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/m_root.txt -X POST $B/ml/forecast)" 405
 chk "requête inter-sites refusée" "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/m_root.txt -H 'Sec-Fetch-Site: cross-site' $B/ml/forecast)" 403

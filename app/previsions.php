@@ -23,12 +23,22 @@ include __DIR__ . '/_layout.php';
   .ml-spin{width:18px;height:18px;border:3px solid #cbd5e1;border-top-color:#0f6cbd;border-radius:50%;animation:mlspin .8s linear infinite}
   @keyframes mlspin{to{transform:rotate(360deg)}}
   .ml-part{min-height:60px}
+  .ml-period{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 14px;margin-bottom:10px;position:sticky;top:0;z-index:5}
+  .ml-period .lab{font-size:.78rem;color:#64748b;font-weight:600}
+  .ml-presets{display:flex;flex-wrap:wrap;gap:6px}.ml-presets button{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:4px 12px;font-size:.8rem;cursor:pointer;color:#1e293b}
+  .ml-presets button.on{background:#0f6cbd;border-color:#0f6cbd;color:#fff}
+  .ml-period input[type=date]{padding:4px 8px;width:150px;max-width:100%;flex:0 0 auto}.ml-info{margin-left:auto;font-size:.8rem;color:#475569}
   @media (prefers-reduced-motion:reduce){.ml-spin{animation:none}}
 </style>
 <?php if (!$P): ?><div class="dv-alert dv-alert-error"><?= h($ctx['error'] ?? 'Données indisponibles.') ?></div><?php else: $f = $P['f']; ?>
-<form class="dv-card filters" method="get" style="padding:14px">
-  <div><label for="from">Du</label><input class="dv-input" type="date" id="from" name="from" value="<?= h($f['from'] ?? '') ?>"></div>
-  <div><label for="to">Au</label><input class="dv-input" type="date" id="to" name="to" value="<?= h($f['to'] ?? '') ?>"></div>
+<div class="dv-card ml-period" id="mlPeriod" data-min="<?= h($P['dmin']) ?>" data-max="<?= h($P['dmax']) ?>" role="group" aria-label="Période d'analyse">
+  <span class="lab">Période</span>
+  <div class="ml-presets"><?php foreach ([28 => '4 sem.', 56 => '8 sem.', 91 => '3 mois', 182 => '6 mois', 365 => '1 an', 0 => 'Tout'] as $d => $l): ?><button type="button" data-days="<?= $d ?>"><?= $l ?></button><?php endforeach; ?></div>
+  <label class="lab" for="from">Du</label><input class="dv-input" type="date" id="from" name="from" form="mlForm" value="<?= h($f['from'] ?? '') ?>">
+  <label class="lab" for="to">Au</label><input class="dv-input" type="date" id="to" name="to" form="mlForm" value="<?= h($f['to'] ?? '') ?>">
+  <span class="ml-info" id="mlPeriodInfo" role="status"></span>
+</div>
+<form class="dv-card filters" id="mlForm" method="get" style="padding:14px">
   <div><label for="region">Région</label><select class="dv-select" id="region" name="region"><option value="">Toutes</option><?php foreach ($ctx['regions'] as $r): ?><option <?= ($f['region'] ?? '') === $r ? 'selected' : '' ?>><?= h($r) ?></option><?php endforeach; ?></select></div>
   <div><label for="district">District</label><select class="dv-select" id="district" name="district"><option value="">Tous</option><?php foreach ($P['districts'] as $d): ?><option <?= ($f['district'] ?? '') === $d ? 'selected' : '' ?>><?= h($d) ?></option><?php endforeach; ?></select></div>
   <div><label for="base">Cas comptés</label><select class="dv-select" id="base" name="base"><option value="all" <?= $P['base'] === 'all' ? 'selected' : '' ?>>Tous</option><option value="confirmed" <?= $P['base'] === 'confirmed' ? 'selected' : '' ?>>Confirmés</option></select></div>
@@ -37,7 +47,7 @@ include __DIR__ . '/_layout.php';
   <div><label for="reg_n">Fenêtre de régression</label><select class="dv-select" id="reg_n" name="reg_n"><?php foreach (['12' => '12 sem.', '26' => '26 sem.', '0' => 'Toutes'] as $k => $l): ?><option value="<?= $k ?>" <?= (string) $P['regN'] === (string) $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
   <div><label for="dl">Délai</label><select class="dv-select" id="dl" name="dl"><option value="raw">Jours</option><option value="log" <?= $P['dlog'] ? 'selected' : '' ?>>ln(1 + jours)</option></select></div>
   <div><label for="trees">Arbres</label><select class="dv-select" id="trees" name="trees"><?php foreach ([50, 100, 200] as $k): ?><option <?= $P['trees'] === $k ? 'selected' : '' ?>><?= $k ?></option><?php endforeach; ?></select></div>
-  <button class="dv-btn dv-btn-primary">Actualiser</button><?php if ($_GET): ?><a class="dv-btn dv-btn-outline" href="previsions.php">Réinitialiser</a><?php endif; ?>
+  <?php if ($_GET): ?><a class="dv-btn dv-btn-outline" href="previsions.php">Réinitialiser</a><?php endif; ?>
 </form>
 <p class="ml-warn" style="margin:8px 2px">Analyse exploratoire — ne constitue ni une prévision officielle ni un outil diagnostique.</p>
 
