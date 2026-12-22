@@ -111,6 +111,8 @@ final class MpoxDataset
         if ($age !== null && ($age < 0 || $age > 120)) { $age = null; }
 
         $date = self::parseDate($g('date_notif'));
+        // date de notification aberrante (faute de frappe type « 14/12/12026 ») : traitée comme illisible, pour ne pas fausser les périodes
+        if ($date !== null && ((int) substr($date, 0, 4) < 2000 || (int) substr($date, 0, 4) > (int) date('Y') + 1)) { $date = null; }
         $iso = null; $ym = null;
         if ($date) { $d = new DateTimeImmutable($date); $iso = $d->format('o') . '-W' . $d->format('W'); $ym = $d->format('Y-m'); }
 
@@ -184,11 +186,11 @@ final class MpoxDataset
     /** Accepte jj/mm/aaaa (1 ou 2 chiffres), aaaa-mm-jj et les numéros de série Sheets/Excel. Retourne Y-m-d ou null. */
     public static function parseDate(string $s): ?string {
         $s = trim($s); if ($s === '') { return null; }
-        if (preg_match('#^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})#', $s, $m)) {
+        if (preg_match('#^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)#', $s, $m)) {
             $y = (int) $m[3]; if ($y < 100) { $y += 2000; }
             return checkdate((int) $m[2], (int) $m[1], $y) ? sprintf('%04d-%02d-%02d', $y, $m[2], $m[1]) : null;
         }
-        if (preg_match('#^(\d{4})-(\d{2})-(\d{2})#', $s, $m)) { return checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? "$m[1]-$m[2]-$m[3]" : null; }
+        if (preg_match('#^(\d{4})-(\d{2})-(\d{2})(?!\d)#', $s, $m)) { return checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? "$m[1]-$m[2]-$m[3]" : null; }
         if (is_numeric($s) && (float) $s > 30000 && (float) $s < 80000) {
             return (new DateTimeImmutable('1899-12-30'))->modify('+' . (int) $s . ' days')->format('Y-m-d');
         }

@@ -116,6 +116,7 @@ final class ReportService
         $n = []; $c = [];
         foreach ($cases as $x) { if ($x['date'] === null) { continue; } $n[$x['date']] = ($n[$x['date']] ?? 0) + 1; if ($x['status'] === 'confirmed') { $c[$x['date']] = ($c[$x['date']] ?? 0) + 1; } }
         $out = ['dates' => [], 'notified' => [], 'confirmed' => []];
+        if ((new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days > 3660) { return $out; } // garde-fou : jamais plus de ~10 ans de points
         for ($d = new DateTimeImmutable($from), $end = new DateTimeImmutable($to); $d <= $end; $d = $d->modify('+1 day')) {
             $k = $d->format('Y-m-d'); $out['dates'][] = $k; $out['notified'][] = $n[$k] ?? 0; $out['confirmed'][] = $c[$k] ?? 0;
         }

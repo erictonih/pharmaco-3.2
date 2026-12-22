@@ -21,6 +21,8 @@ t('parseDate 24/12/2025', MpoxDataset::parseDate('24/12/2025'), '2025-12-24');
 t('parseDate ISO', MpoxDataset::parseDate('2026-02-03'), '2026-02-03');
 t('parseDate serial 46023', MpoxDataset::parseDate('46023'), '2026-01-01');
 t('parseDate invalide', MpoxDataset::parseDate('31/02/2026'), null);
+t('parseDate année à 5 chiffres (14/12/12026)', MpoxDataset::parseDate('14/12/12026'), null);
+t('parseDate année à 2 chiffres', MpoxDataset::parseDate('1/2/26'), '2026-02-01');
 t('parseDate texte', MpoxDataset::parseDate('pas une date'), null);
 t('clé district accents', MpoxDataset::key('Antananarivo-Nord'), 'antananarivonord');
 t('alias Mahajanga II', MpoxDataset::key('Mahajanga II'), 'mahajangarural');
